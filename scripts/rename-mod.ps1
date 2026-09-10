@@ -56,7 +56,7 @@ $files = Get-ChildItem -Path $repoRoot -Recurse -File | Where-Object {
 
 $changed = 0
 foreach ($file in $files) {
-    $content = Get-Content $file.FullName -Raw
+    $content = Get-Content $file.FullName -Raw -Encoding UTF8
     $updated = $content.Replace($oldId.ToUpperInvariant(), $NewId.ToUpperInvariant()).Replace($oldId, $NewId).Replace($oldDisplay, $DisplayName)
     if ($updated -ne $content) {
         [System.IO.File]::WriteAllText($file.FullName, $updated, (New-Object System.Text.UTF8Encoding($false)))
@@ -74,7 +74,7 @@ if (Test-Path $resourceDir) { Rename-Item $resourceDir $NewId }
 
 if ($Author) {
     $manifest = Join-Path $repoRoot "$NewId.json"
-    $json = Get-Content $manifest -Raw
+    $json = Get-Content $manifest -Raw -Encoding UTF8
     $json = [regex]::Replace($json, '"author":\s*"[^"]*"', "`"author`": `"$Author`"")
     [System.IO.File]::WriteAllText($manifest, $json, (New-Object System.Text.UTF8Encoding($false)))
 }

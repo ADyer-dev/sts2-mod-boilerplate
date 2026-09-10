@@ -57,3 +57,5 @@ Everything this boilerplate was built from, and where to go for what it does not
 | Alchyr.Sts2.Templates | 2.5.2 | 2026-09-09 |
 | ilspycmd | 9.1.0.7988 | 2026-09-09 |
 | Harmony | 2.x, shipped as `0Harmony.dll` with the game | 2026-09-09 |
+
+Next: [Steam Workshop publishing in depth](11-workshop-publishing.md)

@@ -58,7 +58,11 @@ cp -R "$stage_mod/." "$workshop/content/$mod_id/"
 python3 - "$manifest" "$workshop/workshop.json" <<'EOF'
 import json, sys
 m = json.load(open(sys.argv[1], encoding="utf-8-sig"))
-deps = [d["id"] if isinstance(d, dict) else d for d in m.get("dependencies", [])]
+# workshop dependencies are numeric steam workshop item ids, not manifest ids; unknown ones are left for the author
+known = {"BaseLib": 3737335127}
+ids = [d["id"] if isinstance(d, dict) else d for d in m.get("dependencies", [])]
+deps = [known[i] for i in ids if i in known]
+open(sys.argv[2] + ".unmapped", "w").write(", ".join(i for i in ids if i not in known))
 json.dump({"title": m["name"], "description": m.get("description", ""), "visibility": "private",
            "changeNote": f"Version {m['version']}", "tags": [], "dependencies": deps, "contentDescriptors": []},
           open(sys.argv[2], "w", encoding="utf-8"), indent=2)
@@ -66,7 +70,8 @@ EOF
 cp "$repo_root/$mod_id/mod_image.png" "$workshop/image.png"
 cat > "$workshop/README.md" <<EOF
 Workshop workspace for $name.
-1. Review workshop.json (set visibility to public when ready; dependencies lists required workshop mods).
+1. Review workshop.json (set visibility to public when ready; dependencies lists numeric workshop item ids of required mods).$(unmapped=$(cat "$workshop/workshop.json.unmapped"); rm -f "$workshop/workshop.json.unmapped"; [ -n "$unmapped" ] && printf '
+   Add the workshop item ids for: %s (manifest ids cannot be used there).' "$unmapped")
 2. Replace image.png with a preview under 1 MB if desired.
 3. From the ModUploader folder run: ModUploader upload -w "$workshop"
 Updates: rerun this script, then the same upload command; mod_id.txt keeps the workshop id.

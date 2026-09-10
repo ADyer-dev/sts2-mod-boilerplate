@@ -73,8 +73,13 @@ $workshop = Join-Path $dist "workshop\$modId"
 if (Test-Path $workshop) { Remove-Item $workshop -Recurse -Force }
 New-Item -ItemType Directory -Force (Join-Path $workshop "content\$modId") | Out-Null
 Copy-Item (Join-Path $stageMod '*') (Join-Path $workshop "content\$modId") -Recurse
-$dependencies = @()
-if ($manifest.dependencies) { $dependencies = @($manifest.dependencies | ForEach-Object { $_.id }) }
+# workshop.json dependencies are numeric steam workshop item ids (ulong[]), not manifest ids; the uploader rejects
+# strings. known ids are mapped here; anything else must be added by hand and is called out in the readme
+$knownWorkshopIds = @{ 'BaseLib' = 3737335127 }
+$dependencies = @(); $unmappedDependencies = @()
+foreach ($dep in @($manifest.dependencies)) {
+    if ($knownWorkshopIds.ContainsKey($dep.id)) { $dependencies += $knownWorkshopIds[$dep.id] } else { $unmappedDependencies += $dep.id }
+}
 [ordered]@{
     title              = $manifest.name
     description        = $manifest.description
@@ -87,7 +92,7 @@ if ($manifest.dependencies) { $dependencies = @($manifest.dependencies | ForEach
 Copy-Item (Join-Path $repoRoot "$modId\mod_image.png") (Join-Path $workshop 'image.png')
 @"
 Workshop workspace for $($manifest.name).
-1. Review workshop.json (set visibility to public when ready; dependencies lists workshop item titles/ids of required mods).
+1. Review workshop.json (set visibility to public when ready; dependencies lists numeric workshop item ids of required mods).$(if ($unmappedDependencies) { "`n   Add the workshop item ids for: $($unmappedDependencies -join ', ') (manifest ids cannot be used there)." })
 2. Replace image.png with a preview under 1 MB if desired.
 3. From the ModUploader folder run: ModUploader.exe upload -w "$workshop"
 Updates: rerun this script, then the same upload command; mod_id.txt keeps the workshop id.

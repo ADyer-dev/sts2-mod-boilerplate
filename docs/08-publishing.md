@@ -26,7 +26,7 @@ The script publishes into `dist/mods/` (never into your live game folder), remov
 
 ## Steam Workshop
 
-Mega Crit publishes the official uploader: [github.com/megacrit/sts2-mod-uploader](https://github.com/megacrit/sts2-mod-uploader). Download a release, or build it with `dotnet build`.
+Mega Crit publishes the official uploader: [github.com/megacrit/sts2-mod-uploader](https://github.com/megacrit/sts2-mod-uploader). Download a release, or build it with `dotnet build`. Prerequisites, every `workshop.json` field, timing, rules, CI limits and a release pipeline are in [11 Steam Workshop publishing in depth](11-workshop-publishing.md).
 
 A workspace has four parts:
 
@@ -48,7 +48,7 @@ Steam must be running and logged in. The tool writes `mod_id.txt` into the works
 
 Set `"visibility"` in `workshop.json` to `"private"` for the first upload, verify the item in the Steam client, then publish.
 
-`workshop.json` `dependencies` should list the Workshop items your mod requires (BaseLib is `3737335127`) so Steam offers to subscribe players to them.
+`workshop.json` `dependencies` must list the numeric Workshop item ids your mod requires (BaseLib is `3737335127`) so Steam offers to subscribe players to them. Manifest ids do not work there; the package script fills in the ids it knows and names the rest in the generated README.
 
 If the upload fails, `mod-uploader.log` next to the executable has the details Mega Crit asks for in bug reports.
 

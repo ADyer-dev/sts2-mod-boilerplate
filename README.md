@@ -46,6 +46,7 @@ Launch the game, accept mod loading (it restarts once), open **Settings → Mod 
 | [08 Publishing](docs/08-publishing.md) | packaging, Steam Workshop, maintenance after game updates |
 | [09 Troubleshooting](docs/09-troubleshooting.md) | something is red |
 | [10 Resources](docs/10-resources.md) | links and the version snapshot |
+| [11 Workshop publishing in depth](docs/11-workshop-publishing.md) | prerequisites, uploader behavior, rules, repo layout, CI/CD limits, release pipeline, testing checklist |
 | [Friction log](docs/friction-log.md) | every pain point met so far, with what should exist to prevent it; contribute yours |
 
 ## Design choices

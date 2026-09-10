@@ -1,0 +1,129 @@
+<#
+.SYNOPSIS
+  Restarts Slay the Spire 2 into a chosen save profile and verifies from the log that a mod loaded.
+
+.DESCRIPTION
+  The repeatable "new version -> in game" check:
+    1. closes the game if it is running,
+    2. optionally selects a save profile by editing last_profile_id in the modded profile.save (backup kept),
+    3. launches through Steam,
+    4. watches the new log for three milestones: the profile being initialized, the mod's initialization line,
+       and the main menu being reached,
+    5. prints a pass/fail table and exits 0 or 1.
+  The mod to verify defaults to the project in the current directory (manifest next to the .csproj).
+
+.PARAMETER Profile
+  Save profile to select before launching (1-3). Omit to keep the game's current selection.
+
+.PARAMETER ModId
+  Manifest id to look for. Default: read from <cwd>/<project>.json.
+
+.PARAMETER ModName
+  Manifest display name to look for. Default: read from the same manifest.
+
+.PARAMETER TimeoutSec
+  How long to wait for the main menu. Default 180; the game takes 40-60 s on a cold start.
+
+.PARAMETER DryRun
+  Print every step without closing, editing or launching anything.
+
+.EXAMPLE
+  pwsh scripts/test-cycle.ps1 -Profile 3
+#>
+[CmdletBinding()]
+param(
+    [ValidateRange(1, 3)] [int]$Profile,
+    [string]$ModId,
+    [string]$ModName,
+    [int]$TimeoutSec = 180,
+    [switch]$DryRun
+)
+
+$ErrorActionPreference = 'Stop'
+$appId = 2868840
+$userData = Join-Path $env:APPDATA 'SlayTheSpire2'
+$logDir = Join-Path $userData 'logs'
+
+# resolve the mod from the manifest in the current directory when not given
+if (-not $ModId -or -not $ModName) {
+    $csproj = Get-ChildItem -Path (Get-Location) -Filter '*.csproj' -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $csproj) { throw 'Run from a mod project folder or pass -ModId and -ModName.' }
+    $manifest = Get-Content (Join-Path $csproj.DirectoryName "$([IO.Path]::GetFileNameWithoutExtension($csproj.Name)).json") -Raw -Encoding UTF8 | ConvertFrom-Json
+    if (-not $ModId) { $ModId = $manifest.id }
+    if (-not $ModName) { $ModName = $manifest.name }
+}
+
+$results = New-Object System.Collections.Generic.List[object]
+function Add-Step([string]$Step, [string]$Status, [string]$Detail) { $results.Add([pscustomobject]@{ Step = $Step; Status = $Status; Detail = $Detail }) }
+
+# 1. close the game
+$running = Get-Process -Name SlayTheSpire2 -ErrorAction SilentlyContinue
+if ($running) {
+    if ($DryRun) { Add-Step 'close game' 'DRY' "would stop pid $($running.Id -join ',')" }
+    else {
+        $running | Stop-Process -Force
+        $running | Wait-Process -Timeout 30 -ErrorAction SilentlyContinue
+        Add-Step 'close game' 'OK' 'stopped running instance'
+    }
+} else { Add-Step 'close game' 'OK' 'not running' }
+
+# 2. select profile: the modded account folder is what a modded launch reads
+if ($Profile) {
+    $profileFile = Get-ChildItem -Path (Join-Path $userData 'steam') -Filter 'profile.save' -Recurse -ErrorAction SilentlyContinue |
+        Where-Object { $_.DirectoryName -match '\\modded$' } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    if (-not $profileFile) { throw "No modded profile.save found under $userData\steam; launch the game modded once first." }
+    $current = [regex]::Match((Get-Content $profileFile.FullName -Raw -Encoding UTF8), '"last_profile_id":\s*(\d+)').Groups[1].Value
+    if ($DryRun) { Add-Step 'select profile' 'DRY' "would set last_profile_id $current -> $Profile in $($profileFile.FullName)" }
+    elseif ($current -eq "$Profile") { Add-Step 'select profile' 'OK' "already $Profile" }
+    else {
+        Copy-Item $profileFile.FullName "$($profileFile.FullName).bak-$(Get-Date -Format yyyyMMddHHmmss)"
+        $json = Get-Content $profileFile.FullName -Raw -Encoding UTF8
+        $json = [regex]::Replace($json, '"last_profile_id":\s*\d+', "`"last_profile_id`": $Profile")
+        [IO.File]::WriteAllText($profileFile.FullName, $json, (New-Object Text.UTF8Encoding($false)))
+        Add-Step 'select profile' 'OK' "last_profile_id $current -> $Profile"
+    }
+}
+
+# 3. launch via steam; remember which logs existed so the new one can be found
+$before = @(Get-ChildItem $logDir -Filter 'godot2*.log' -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name)
+if ($DryRun) {
+    Add-Step 'launch' 'DRY' "would start steam://rungameid/$appId and wait up to $TimeoutSec s"
+    Add-Step 'verify' 'DRY' "would look for: profile$Profile init, `"Finished mod initialization for '$ModName' ($ModId)`", main menu"
+    $results | Format-Table -AutoSize -Wrap; exit 0
+}
+Start-Process "steam://rungameid/$appId"
+Add-Step 'launch' 'OK' "steam://rungameid/$appId"
+
+$deadline = (Get-Date).AddSeconds($TimeoutSec)
+$log = $null
+while (-not $log -and (Get-Date) -lt $deadline) {
+    Start-Sleep -Seconds 2
+    $log = Get-ChildItem $logDir -Filter 'godot2*.log' -ErrorAction SilentlyContinue | Where-Object { $before -notcontains $_.Name } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+}
+if (-not $log) { Add-Step 'log' 'FAIL' "no new log appeared in $logDir within $TimeoutSec s"; $results | Format-Table -AutoSize -Wrap; exit 1 }
+Add-Step 'log' 'OK' $log.Name
+
+# 4. wait for milestones; the log is read whole each poll because the game keeps it open
+$modLine = "Finished mod initialization for '$ModName' ($ModId)"
+$seenProfile = $null; $seenMod = $false; $seenMenu = $false; $errors = @()
+while ((Get-Date) -lt $deadline -and -not $seenMenu) {
+    Start-Sleep -Seconds 3
+    $text = Get-Content $log.FullName -Raw -Encoding UTF8 -ErrorAction SilentlyContinue
+    if (-not $text) { continue }
+    if (-not $seenProfile) { $m = [regex]::Match($text, 'Profile-scoped data path initialized: \S*profile(\d+)'); if ($m.Success) { $seenProfile = $m.Groups[1].Value } }
+    if (-not $seenMod -and $text.Contains($modLine)) { $seenMod = $true }
+    if ($text -match '\[Startup\] Time to main menu:') { $seenMenu = $true }
+}
+$text = Get-Content $log.FullName -Raw -Encoding UTF8 -ErrorAction SilentlyContinue
+$errors = @([regex]::Matches($text, "(?m)^.*\[ERROR\].*$ModId.*$") | ForEach-Object { $_.Value.Trim() } | Select-Object -First 5)
+
+Add-Step 'mod initialized' $(if ($seenMod) { 'OK' } else { 'FAIL' }) $modLine
+if ($Profile) { Add-Step 'profile' $(if ($seenProfile -eq "$Profile") { 'OK' } elseif ($seenProfile) { 'FAIL' } else { 'PENDING' }) $(if ($seenProfile) { "profile$seenProfile initialized" } else { 'profile is initialized when the player picks one; not reached yet' }) }
+Add-Step 'main menu' $(if ($seenMenu) { 'OK' } else { 'FAIL' }) $(if ($seenMenu) { 'reached' } else { "not reached within $TimeoutSec s (first launch after a mod change shows a consent dialog that must be clicked)" })
+Add-Step 'errors' $(if ($errors.Count) { 'FAIL' } else { 'OK' }) $(if ($errors.Count) { $errors -join "`n" } else { "no [ERROR] lines mention $ModId" })
+
+$results | Format-Table -AutoSize -Wrap
+$failed = $results | Where-Object { $_.Status -eq 'FAIL' }
+if ($failed) { Write-Host "FAIL: $($failed.Step -join ', ')" -ForegroundColor Red; exit 1 }
+Write-Host "PASS: $ModName loaded; game is at the main menu." -ForegroundColor Green
+exit 0

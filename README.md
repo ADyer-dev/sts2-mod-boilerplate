@@ -13,7 +13,7 @@ Verified on **Slay the Spire 2 v0.111.0** with **BaseLib 3.4.5**, **.NET SDK 9**
 | A run rule and a config screen | hook-only singleton plus a Mod Settings page with a toggle and a slider |
 | A Harmony patch | the minimal, safe shape of a patch |
 | Placeholder art at the right sizes | the build works before you draw anything |
-| Scripts | `check-env`, `rename-mod`, `package-release` (PowerShell and bash), `pck-extract.py`, `update-decompiled.ps1` (local diffable decompile of each game version) |
+| Scripts | `check-env`, `rename-mod`, `package-release` (PowerShell and bash), `pck-extract.py`, `update-decompiled.ps1` (local diffable decompile of each game version), `launch-game.ps1` and `test-cycle.ps1` (restart into a profile and verify the load from the log) |
 | The guide in `docs/` | prerequisites, step-by-step setup, anatomy, build internals, extension recipes, an API cheat sheet with all 182 hooks, debugging, publishing, troubleshooting |
 | `CLAUDE.md` | instructions so Claude Code and other coding agents can extend the mod correctly |
 

@@ -103,6 +103,15 @@ python scripts/pck-extract.py "<game>/SlayTheSpire2.pck" --extract ./vanilla --f
 
 Copy the exact description syntax from there when writing your own strings. For images and scenes use [GDRE Tools](https://github.com/GDRETools/gdsdecomp) (*Recover Project* on the `.pck`).
 
+## Automated restart and load check
+
+```
+pwsh scripts/launch-game.ps1 [-Restart] [-NoMods]     # start the game through steam, no checks
+pwsh scripts/test-cycle.ps1 -Profile 3                # close, select profile 3, launch, verify, pass/fail
+```
+
+`test-cycle.ps1` edits `last_profile_id` in `%APPDATA%\SlayTheSpire2\steam\<id>\modded\profile.save` (a backup is kept), launches `steam://rungameid/2868840`, then waits for a new log and three lines: `Profile-scoped data path initialized: ...profile3`, `Finished mod initialization for '<name>' (<id>)`, and `[Startup] Time to main menu`. It exits 1 and lists any `[ERROR]` line naming the mod. The one thing it cannot do is click the consent dialog the game shows the first time the mod set changes. There is no launch argument that selects a profile or skips the menu in release builds; `nomods`, `fastmp` and `--remote-debug` are the useful ones.
+
 ## Fast iteration checklist
 
 1. Close the game (file locks).

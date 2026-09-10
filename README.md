@@ -49,6 +49,8 @@ Launch the game, accept mod loading (it restarts once), open **Settings → Mod 
 | [11 Workshop publishing in depth](docs/11-workshop-publishing.md) | prerequisites, uploader behavior, rules, repo layout, CI/CD limits, release pipeline, testing checklist |
 | [Friction log](docs/friction-log.md) | every pain point met so far, with what should exist to prevent it; contribute yours |
 
+Working with an agent? The sibling repo [sts2-dev-mcp](https://github.com/ADyer-dev/sts2-dev-mcp) is an MCP server that exposes this repo's scripts and the decompiled reference as tools (paths, prerequisites, `ref_get_type`, localization search, version diffs, a friction log). Install it once with its `scripts/install.ps1`.
+
 ## Design choices
 
 - **BaseLib dependency.** The community framework handles content registration, id prefixing, config UI and dozens of compatibility patches. Building on it is what every current template does; the guide still explains the vanilla loader underneath.

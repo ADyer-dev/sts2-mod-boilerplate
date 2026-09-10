@@ -48,6 +48,8 @@ The game's output streams into the editor's Output panel.
 
 ## Reading the game's code
 
+> With the [sts2-dev-mcp](https://github.com/ADyer-dev/sts2-dev-mcp) server installed, an agent can call `ref_get_type` for any type named below, `ref_search_localization` for the tables in the next section, and `ref_diff_versions` after a patch, instead of running these commands by hand.
+
 There is no SDK or API documentation; the decompiled game **is** the documentation. Every signature in this guide was read this way.
 
 ```

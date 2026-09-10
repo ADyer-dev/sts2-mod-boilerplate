@@ -1,5 +1,4 @@
 using BaseLib.Abstracts;
-using BaseLib.Extensions;
 using BaseLib.Utils;
 using BoilerplateMod.Resources;
 using MegaCrit.Sts2.Core.Entities.Cards;
@@ -20,15 +19,9 @@ namespace BoilerplateMod.Content.Cards;
 public abstract class BoilerplateCard(int cost, CardType type, CardRarity rarity, TargetType target)
     : CustomCardModel(cost, type, rarity, target)
 {
-    /// <summary>
-    /// File stem used for art lookups: the model id without the mod prefix, lower-cased.
-    /// <c>PrototypeSlash</c> becomes <c>BOILERPLATEMOD-PROTOTYPE_SLASH</c> and resolves to <c>prototype_slash</c>.
-    /// </summary>
-    protected string AssetName => Id.Entry.RemovePrefix().ToLowerInvariant();
+    public override string CustomPortraitPath => Res.BigCardPortrait(this.AssetName());
 
-    public override string CustomPortraitPath => Res.BigCardPortrait(AssetName);
-
-    public override string PortraitPath => Res.CardPortrait(AssetName);
+    public override string PortraitPath => Res.CardPortrait(this.AssetName());
 
     /// <summary>Beta art variant shown when the player enables it; the boilerplate ships no separate beta art.</summary>
     public override string BetaPortraitPath => PortraitPath;

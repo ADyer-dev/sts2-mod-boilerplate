@@ -72,7 +72,9 @@ def main():
                 print(f"{size:>10}  {path}")
             if args.extract:
                 target = os.path.join(args.extract, path)
-                os.makedirs(os.path.dirname(target), exist_ok=True)
+                # dirname is "" for a top-level entry; makedirs("") raises, so skip it
+                if os.path.dirname(target):
+                    os.makedirs(os.path.dirname(target), exist_ok=True)
                 f.seek(offset)
                 with open(target, "wb") as out:
                     out.write(f.read(size))

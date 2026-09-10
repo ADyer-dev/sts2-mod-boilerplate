@@ -1,5 +1,4 @@
 using BaseLib.Abstracts;
-using BaseLib.Extensions;
 using BoilerplateMod.Resources;
 
 namespace BoilerplateMod.Content.Powers;
@@ -10,10 +9,7 @@ namespace BoilerplateMod.Content.Powers;
 /// </summary>
 public abstract class BoilerplatePower : CustomPowerModel
 {
-    /// <summary><c>CalibratedPower</c> becomes <c>calibrated_power</c>, matching the png file stems.</summary>
-    protected string AssetName => Id.Entry.RemovePrefix().ToLowerInvariant();
+    public override string CustomPackedIconPath => Res.PowerIcon(this.AssetName());
 
-    public override string CustomPackedIconPath => Res.PowerIcon(AssetName);
-
-    public override string CustomBigIconPath => Res.BigPowerIcon(AssetName);
+    public override string CustomBigIconPath => Res.BigPowerIcon(this.AssetName());
 }

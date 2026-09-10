@@ -4,8 +4,8 @@
 
 | Log | Location | Contents |
 |---|---|---|
-| Godot user log | Windows `%APPDATA%\SlayTheSpire2\logs\godot<timestamp>.log`; Linux `~/.local/share/SlayTheSpire2/logs/`; macOS `~/Library/Application Support/SlayTheSpire2/logs/` | everything: loader, your `Logger`, exceptions, Harmony |
-| `godot.log` in the same folder | | the current session |
+| Godot user log | Windows `%APPDATA%\SlayTheSpire2\logs\godot.log`; Linux `~/.local/share/SlayTheSpire2/logs/`; macOS `~/Library/Application Support/SlayTheSpire2/logs/` | everything: loader, your `Logger`, exceptions, Harmony. `godot.log` is always the live session |
+| `godot<timestamp>.log` in the same folder | | previous sessions; the game rotates `godot.log` into one of these at startup, so the newest timestamped file is the run you just closed, not the current one |
 | `<game>/sts2_stdout.log`, `sts2_stderr.log` | game root, only on some builds | duplicates of console output |
 
 Search the newest file for your mod id. The loader is verbose: each manifest found, each DLL and PCK loaded, the initializer call, and `Finished mod initialization for '<name>' (<id>)`. Errors are prefixed `[ERROR]`; Harmony patch failures are logged by the loader and by BaseLib (`Applied N patches successfully, M failed`).

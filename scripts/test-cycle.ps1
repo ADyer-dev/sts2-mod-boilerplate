@@ -84,8 +84,10 @@ if ($Profile) {
     }
 }
 
-# 3. launch via steam; remember which logs existed so the new one can be found
-$before = @(Get-ChildItem $logDir -Filter 'godot2*.log' -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name)
+# 3. launch via steam. the game always writes to godot.log and, at startup, rotates the previous session's
+#    file to godot<timestamp>.log; the timestamped files are therefore old sessions, never the live one
+$liveLog = Join-Path $logDir 'godot.log'
+$launchedAt = Get-Date
 if ($DryRun) {
     Add-Step 'launch' 'DRY' "would start steam://rungameid/$appId and wait up to $TimeoutSec s"
     Add-Step 'verify' 'DRY' "would look for: profile$Profile init, `"Finished mod initialization for '$ModName' ($ModId)`", main menu"
@@ -98,10 +100,12 @@ $deadline = (Get-Date).AddSeconds($TimeoutSec)
 $log = $null
 while (-not $log -and (Get-Date) -lt $deadline) {
     Start-Sleep -Seconds 2
-    $log = Get-ChildItem $logDir -Filter 'godot2*.log' -ErrorAction SilentlyContinue | Where-Object { $before -notcontains $_.Name } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    # the live log counts as new once the game has written to it after launch
+    $candidate = Get-Item $liveLog -ErrorAction SilentlyContinue
+    if ($candidate -and $candidate.LastWriteTime -gt $launchedAt -and $candidate.Length -gt 0) { $log = $candidate }
 }
-if (-not $log) { Add-Step 'log' 'FAIL' "no new log appeared in $logDir within $TimeoutSec s"; $results | Format-Table -AutoSize -Wrap; exit 1 }
-Add-Step 'log' 'OK' $log.Name
+if (-not $log) { Add-Step 'log' 'FAIL' "godot.log was not rewritten in $logDir within $TimeoutSec s"; $results | Format-Table -AutoSize -Wrap; exit 1 }
+Add-Step 'log' 'OK' "$($log.Name) (rewritten $($log.LastWriteTime.ToString('HH:mm:ss')))"
 
 # 4. wait for milestones; the log is read whole each poll because the game keeps it open
 $modLine = "Finished mod initialization for '$ModName' ($ModId)"

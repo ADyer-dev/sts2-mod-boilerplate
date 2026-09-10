@@ -2,14 +2,15 @@
 # renames the boilerplate mod id everywhere it matters: manifest id, resource folder, root namespace,
 # project/assembly name, the upper-case localization prefix and the display name.
 # run once right after cloning, before adding content.
-# usage: scripts/rename-mod.sh <NewId> [author]
+# usage: scripts/rename-mod.sh <NewId> [author] [OldId]
 #   NewId: single PascalCase word, letters and digits, starting with a capital (e.g. MyCoolMod)
+#   OldId: the id currently in use; defaults to BoilerplateMod
 set -euo pipefail
 
-old_id="BoilerplateMod"
-old_display="Boilerplate Mod"
 new_id="${1:-}"
 author="${2:-}"
+old_id="${3:-BoilerplateMod}"
+old_display="$(printf '%s' "$old_id" | perl -pe 's/([a-z0-9])([A-Z])/$1 $2/g')"
 
 if [[ ! "$new_id" =~ ^[A-Z][A-Za-z0-9]*$ ]]; then
   echo "usage: $0 <NewId> [author]  (NewId must be a single PascalCase word)" >&2; exit 1

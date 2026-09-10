@@ -17,6 +17,12 @@
 .PARAMETER DisplayName
   Optional display name for the manifest "name"; defaults to the id split on capitals ("My Cool Mod").
 
+.PARAMETER OldId
+  The id currently in use. Defaults to BoilerplateMod; pass your current id to rename an already renamed mod.
+
+.PARAMETER OldDisplayName
+  The display name currently in the manifest. Defaults to the old id split on capitals.
+
 .EXAMPLE
   pwsh scripts/rename-mod.ps1 -NewId MyCoolMod -Author "Jane"
 #>
@@ -24,12 +30,15 @@
 param(
     [Parameter(Mandatory)] [string]$NewId,
     [string]$Author,
-    [string]$DisplayName
+    [string]$DisplayName,
+    [string]$OldId = 'BoilerplateMod',
+    [string]$OldDisplayName
 )
 
 $ErrorActionPreference = 'Stop'
-$oldId = 'BoilerplateMod'
-$oldDisplay = 'Boilerplate Mod'
+$oldId = $OldId
+if (-not $OldDisplayName) { $OldDisplayName = ($oldId -creplace '([a-z0-9])([A-Z])', '$1 $2') }
+$oldDisplay = $OldDisplayName
 
 if ($NewId -notmatch '^[A-Z][A-Za-z0-9]*$') { throw "NewId must be a single PascalCase word (letters and digits, starting with a capital), got '$NewId'." }
 if ($NewId -eq $oldId) { throw 'NewId is already the current id.' }

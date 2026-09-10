@@ -1,0 +1,122 @@
+<Project Sdk="Godot.NET.Sdk/4.5.1" InitialTargets="CheckDependencyPaths">
+  <!--
+    build pipeline for a slay the spire 2 mod.
+      dotnet build    compiles the .dll and copies .dll/.pdb/.json into the game's mods folder (code-only inner loop)
+      dotnet publish  does the same, then runs megadot to export the .pck (required when assets or localization change)
+    paths are resolved by Sts2PathDiscovery.props and Directory.Build.props; override per machine in local.props.
+  -->
+  <Import Project="Sts2PathDiscovery.props" />
+
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <RootNamespace>BoilerplateMod</RootNamespace>
+    <AssemblyName>BoilerplateMod</AssemblyName>
+    <!-- single source of truth for the mod id inside msbuild; must equal the manifest id, the resource folder and the root namespace -->
+    <ModId>$(AssemblyName)</ModId>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- strip machine paths from the pdb so stack traces shared by players are portable -->
+    <AppOutputBase>$(MSBuildProjectDirectory)\</AppOutputBase>
+    <PathMap>$(AppOutputBase)=.\</PathMap>
+    <!-- the game hosts this assembly; it must not emit its own godot plugin entry point -->
+    <GodotDisabledSourceGenerators>GodotPluginsInitializer</GodotDisabledSourceGenerators>
+    <!-- MSB3270: sts2.dll is platform-specific while the mod is anycpu; harmless -->
+    <NoWarn>$(NoWarn);MSB3270</NoWarn>
+    <!-- true (or -p:PublicizeSts=true) exposes private/protected game members at compile time; avoids reflection -->
+    <PublicizeSts Condition="'$(PublicizeSts)' == ''">false</PublicizeSts>
+    <!-- true (or -p:SkipModsCopy=true) leaves build output in place instead of deploying into the game -->
+    <SkipModsCopy Condition="'$(SkipModsCopy)' == ''">false</SkipModsCopy>
+    <PckExportPreset>ModPack</PckExportPreset>
+    <!-- tolerate overrides given without a trailing slash -->
+    <ModsPath Condition="'$(ModsPath)' != ''">$([MSBuild]::EnsureTrailingSlash('$(ModsPath)'))</ModsPath>
+  </PropertyGroup>
+
+  <!-- game assemblies. Private=false keeps them out of the output folder; the game provides them at runtime -->
+  <ItemGroup Condition="Exists('$(Sts2DataDir)')">
+    <Reference Include="sts2">
+      <HintPath>$(Sts2DataDir)/sts2.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="0Harmony">
+      <HintPath>$(Sts2DataDir)/0Harmony.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(PublicizeSts)' == 'true'">
+    <PackageReference Include="Krafs.Publicizer" Version="2.3.0" PrivateAssets="All" />
+    <Publicize Include="sts2" IncludeVirtualMembers="false" IncludeCompilerGeneratedMembers="false" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- baselib: community framework providing Custom*Model base classes, [Pool] registration and the config ui.
+         compile-time only; players get the runtime copy from the steam workshop (declared in the manifest). -->
+    <PackageReference Include="Alchyr.Sts2.BaseLib" Version="3.4.5" PrivateAssets="All" />
+    <!-- roslyn analyzers: STS001 missing localization key (error), STS003/STS004 model conventions (warnings) -->
+    <PackageReference Include="Alchyr.Sts2.ModAnalyzers" Version="0.1.9" />
+    <AdditionalFiles Include="$(ModId)/localization/**/*.json" />
+  </ItemGroup>
+
+  <!-- resources are packed by godot, never compiled; listing them as None keeps them visible in ides -->
+  <ItemGroup>
+    <Compile Remove="$(ModId)/**" />
+    <EmbeddedResource Remove="$(ModId)/**" />
+    <None Include="$(ModId)/**" />
+    <None Include="$(ModId).json" />
+    <None Include="project.godot" />
+    <None Include="export_presets.cfg" />
+    <None Include="local.props" Condition="Exists('local.props')" />
+  </ItemGroup>
+
+  <Target Name="CheckDependencyPaths">
+    <Error Condition="'$(Sts2DataDir)' == '' or !Exists('$(Sts2DataDir)/sts2.dll')"
+           Text="Slay the Spire 2 not found (looked for sts2.dll in '$(Sts2DataDir)'). Set Sts2Path in local.props. See docs/09-troubleshooting.md." />
+  </Target>
+
+  <!-- keeps the manifest's BaseLib min_version equal to the restored nuget version so the two never drift -->
+  <Target Name="SyncBaseLibVersionIntoManifest" BeforeTargets="BeforeBuild" Condition="Exists('$(ProjectAssetsFile)')">
+    <PropertyGroup>
+      <ManifestPath>$(MSBuildProjectDirectory)/$(ModId).json</ManifestPath>
+      <NuGetAssets>$([System.IO.File]::ReadAllText('$(ProjectAssetsFile)'))</NuGetAssets>
+      <ActiveBaseLibVersion>$([System.Text.RegularExpressions.Regex]::Match($(NuGetAssets), '"Alchyr.Sts2.BaseLib\/([^"]*)').Result('$1'))</ActiveBaseLibVersion>
+      <OldManifest>$([System.IO.File]::ReadAllText('$(ManifestPath)'))</OldManifest>
+      <NewManifest>$([System.Text.RegularExpressions.Regex]::Replace($(OldManifest), '("id":\s*"BaseLib",\s*"min_version":\s*")[^"]*', '${1}$(ActiveBaseLibVersion)'))</NewManifest>
+    </PropertyGroup>
+    <WriteLinesToFile Condition="'$(ActiveBaseLibVersion)' != '' and '$(OldManifest)' != '$(NewManifest)'"
+                      File="$(ManifestPath)" Lines="$(NewManifest)" Overwrite="true" Encoding="UTF-8" />
+    <Message Condition="'$(ActiveBaseLibVersion)' != '' and '$(OldManifest)' != '$(NewManifest)'" Importance="high"
+             Text="Updated BaseLib min_version in $(ModId).json to $(ActiveBaseLibVersion)" />
+  </Target>
+
+  <!-- deploy the code payload after every build so the next game launch picks it up.
+       skipped inside godot's own export build, which uses a different configuration and must not overwrite the deployed dll -->
+  <Target Name="CopyToModsFolder" AfterTargets="Build" Condition="'$(SkipModsCopy)' != 'true' and '$(IsInnerGodotExport)' != 'true'">
+    <PropertyGroup>
+      <ModDeployDir>$(ModsPath)$(ModId)/</ModDeployDir>
+    </PropertyGroup>
+    <Message Importance="high" Text="Deploying $(ModId).dll, .pdb and .json to $(ModDeployDir)" />
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(ModDeployDir)" />
+    <Copy SourceFiles="$(TargetDir)$(TargetName).pdb" DestinationFolder="$(ModDeployDir)" Condition="Exists('$(TargetDir)$(TargetName).pdb')" />
+    <Copy SourceFiles="$(MSBuildProjectDirectory)/$(ModId).json" DestinationFolder="$(ModDeployDir)" />
+  </Target>
+
+  <Target Name="RequireGodotForPublish" BeforeTargets="Publish" Condition="'$(IsInnerGodotExport)' != 'true'">
+    <Error Condition="'$(GodotPath)' == '' or !Exists('$(GodotPath)')"
+           Text="MegaDot not found at '$(GodotPath)'. Set GodotPath in local.props (see docs/01-prerequisites.md)." />
+  </Target>
+
+  <!-- godot rebuilds the c# project during export, which would re-enter this target; IsInnerGodotExport breaks the loop -->
+  <Target Name="ExportPck" AfterTargets="Publish" Condition="'$(IsInnerGodotExport)' != 'true' and '$(GodotPath)' != '' and Exists('$(GodotPath)')">
+    <PropertyGroup>
+      <PckOutput>$(ModsPath)$(ModId)/$(ModId).pck</PckOutput>
+    </PropertyGroup>
+    <Message Importance="high" Text="Importing assets and exporting $(PckOutput) with MegaDot" />
+    <Exec Command="&quot;$(GodotPath)&quot; --headless --path &quot;$(MSBuildProjectDirectory)&quot; --import"
+          EnvironmentVariables="IsInnerGodotExport=true;MSBUILDDISABLENODEREUSE=1" ContinueOnError="WarnAndContinue" />
+    <Exec Command="&quot;$(GodotPath)&quot; --headless --path &quot;$(MSBuildProjectDirectory)&quot; --export-pack &quot;$(PckExportPreset)&quot; &quot;$(PckOutput)&quot;"
+          EnvironmentVariables="IsInnerGodotExport=true;MSBUILDDISABLENODEREUSE=1" />
+    <Error Condition="!Exists('$(PckOutput)')" Text="MegaDot did not produce $(PckOutput). Check the export output above." />
+  </Target>
+</Project>

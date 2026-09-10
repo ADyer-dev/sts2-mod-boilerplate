@@ -1,0 +1,5 @@
+{
+  "BOILERPLATEMOD-CALIBRATED_POWER.title": "Calibrated",
+  "BOILERPLATEMOD-CALIBRATED_POWER.description": "At the start of your turn, gain [gold]Block[/gold] equal to Calibrated.",
+  "BOILERPLATEMOD-CALIBRATED_POWER.smartDescription": "At the start of {OnPlayer:your|[gold]{OwnerName}'s[/gold]} turn, gain [blue]{Amount}[/blue] [gold]Block[/gold]."
+}

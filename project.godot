@@ -1,0 +1,28 @@
+; godot project file. required so megadot can import assets and export the mod .pck.
+; the game itself never reads this file; only the export pipeline does.
+; edit with care: godot rewrites this file when the editor is opened.
+
+config_version=5
+
+[application]
+
+config/name="BoilerplateMod"
+config/features=PackedStringArray("4.5", "C#", "Mobile")
+config/icon="res://BoilerplateMod/mod_image.png"
+
+[display]
+
+window/size/viewport_width=1920
+window/size/viewport_height=1080
+window/size/initial_position_type=3
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[dotnet]
+
+project/assembly_name="BoilerplateMod"
+
+[rendering]
+
+renderer/rendering_method="mobile"
+environment/defaults/default_clear_color=Color(0.0923724, 0.122398, 0.116929, 1)

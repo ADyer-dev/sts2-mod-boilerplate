@@ -1,0 +1,14 @@
+{
+  "id": "BoilerplateMod",
+  "name": "Boilerplate Mod",
+  "author": "YourName",
+  "description": "A reusable starting point for Slay the Spire 2 mods. Adds two example cards, a relic, a potion, a power, a run rule, and a config screen.",
+  "version": "v0.1.0",
+  "min_game_version": "0.111.0",
+  "has_pck": true,
+  "has_dll": true,
+  "dependencies": [
+    { "id": "BaseLib", "min_version": "3.4.5" }
+  ],
+  "affects_gameplay": true
+}

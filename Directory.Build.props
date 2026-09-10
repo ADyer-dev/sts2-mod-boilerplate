@@ -1,0 +1,16 @@
+<Project>
+  <!--
+    shared build settings. machine-specific values (megadot location, a non-standard game install)
+    belong in local.props, which is git-ignored and imported here when present.
+    see local.props.example for the available keys.
+  -->
+  <Import Project="$(MSBuildThisFileDirectory)local.props" Condition="Exists('$(MSBuildThisFileDirectory)local.props')" />
+
+  <PropertyGroup>
+    <!-- megadot (mega crit's godot 4.5.1 build) is only needed by `dotnet publish` to export the .pck.
+         a plain `dotnet build` never touches it. the game rejects packs made with a newer godot. -->
+    <GodotPath Condition="'$(GodotPath)' == '' and $([MSBuild]::IsOSPlatform('Windows'))">$(LOCALAPPDATA)/Programs/MegaDot/MegaDot_v4.5.1-stable_mono_win64.exe</GodotPath>
+    <GodotPath Condition="'$(GodotPath)' == '' and $([MSBuild]::IsOSPlatform('Linux'))">$(HOME)/.local/share/megadot/MegaDot_v4.5.1-stable_mono_linux.x86_64</GodotPath>
+    <GodotPath Condition="'$(GodotPath)' == '' and $([MSBuild]::IsOSPlatform('OSX'))">$(HOME)/Applications/MegaDot.app/Contents/MacOS/Godot</GodotPath>
+  </PropertyGroup>
+</Project>

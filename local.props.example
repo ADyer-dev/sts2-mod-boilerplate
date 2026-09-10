@@ -1,0 +1,20 @@
+<Project>
+  <!--
+    copy this file to local.props (git-ignored) and uncomment what you need.
+    every property here overrides the auto-detected value from Sts2PathDiscovery.props
+    and the defaults in Directory.Build.props. environment variables of the same name also work.
+  -->
+  <PropertyGroup>
+    <!-- megadot executable used by `dotnet publish` to export the .pck -->
+    <!-- <GodotPath>C:/Users/you/AppData/Local/Programs/MegaDot/MegaDot_v4.5.1-stable_mono_win64.exe</GodotPath> -->
+
+    <!-- game root when steam installed it somewhere unusual -->
+    <!-- <Sts2Path>D:/SteamLibrary/steamapps/common/Slay the Spire 2</Sts2Path> -->
+
+    <!-- deploy somewhere other than <game>/mods/ (for example a staging folder) -->
+    <!-- <ModsPath>C:/sts2-mod-staging/</ModsPath> -->
+
+    <!-- set to true to skip copying build output into the game's mods folder -->
+    <!-- <SkipModsCopy>true</SkipModsCopy> -->
+  </PropertyGroup>
+</Project>

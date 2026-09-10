@@ -1,0 +1,7 @@
+{
+  "BOILERPLATEMOD-PROTOTYPE_SLASH.title": "Prototype Slash",
+  "BOILERPLATEMOD-PROTOTYPE_SLASH.description": "Deal {Damage:diff()} damage.",
+
+  "BOILERPLATEMOD-PROTOTYPE_CALIBRATION.title": "Prototype Calibration",
+  "BOILERPLATEMOD-PROTOTYPE_CALIBRATION.description": "Gain {Block:diff()} [gold]Block[/gold].\nGain {CalibratedPower:diff()} [gold]Calibrated[/gold]."
+}

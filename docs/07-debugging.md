@@ -108,9 +108,11 @@ Copy the exact description syntax from there when writing your own strings. For 
 ## Automated restart and load check
 
 ```
-pwsh scripts/launch-game.ps1 [-Restart] [-NoMods]     # start the game through steam, no checks
-pwsh scripts/test-cycle.ps1 -Profile 3                # close, select profile 3, launch, verify, pass/fail
+pwsh scripts/launch-game.ps1 [-NoMods]                # start the game through steam, no checks
+pwsh scripts/test-cycle.ps1 -Profile 3                # select profile 3, launch, verify, pass/fail
 ```
+
+Both scripts refuse to run while the game is open and exit 1 without changing anything; close the game yourself first. `-Restart` (launch) and `-CloseRunningGame` (test cycle) override that for a human at the keyboard. Do not let an agent pass them: a locked dll or a running process is not proof that nobody is mid-run, and a killed game loses the current fight.
 
 `test-cycle.ps1` edits `last_profile_id` in `%APPDATA%\SlayTheSpire2\steam\<id>\modded\profile.save` (a backup is kept), launches `steam://rungameid/2868840`, then waits for a new log and three lines: `Profile-scoped data path initialized: ...profile3`, `Finished mod initialization for '<name>' (<id>)`, and `[Startup] Time to main menu`. It exits 1 and lists any `[ERROR]` line naming the mod. The one thing it cannot do is click the consent dialog the game shows the first time the mod set changes. There is no launch argument that selects a profile or skips the menu in release builds; `nomods`, `fastmp` and `--remote-debug` are the useful ones.
 

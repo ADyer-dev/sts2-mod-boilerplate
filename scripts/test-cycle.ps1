@@ -27,6 +27,11 @@
 .PARAMETER DryRun
   Print every step without closing, editing or launching anything.
 
+.PARAMETER CloseRunningGame
+  Allow the script to stop a running game. Without it the script refuses to continue while the game is open,
+  because the player may be mid-run and the game has no "is a run active" signal the script can trust.
+  Meant for a human at the keyboard; automation must not pass it.
+
 .EXAMPLE
   pwsh scripts/test-cycle.ps1 -Profile 3
 #>
@@ -36,7 +41,8 @@ param(
     [string]$ModId,
     [string]$ModName,
     [int]$TimeoutSec = 180,
-    [switch]$DryRun
+    [switch]$DryRun,
+    [switch]$CloseRunningGame
 )
 
 $ErrorActionPreference = 'Stop'
@@ -56,14 +62,20 @@ if (-not $ModId -or -not $ModName) {
 $results = New-Object System.Collections.Generic.List[object]
 function Add-Step([string]$Step, [string]$Status, [string]$Detail) { $results.Add([pscustomobject]@{ Step = $Step; Status = $Status; Detail = $Detail }) }
 
-# 1. close the game
+# 1. the game must not be running. it is only stopped when a human explicitly asked for it with
+#    -CloseRunningGame; otherwise refuse before touching the profile file, so a mid-run player loses nothing.
 $running = Get-Process -Name SlayTheSpire2 -ErrorAction SilentlyContinue
 if ($running) {
-    if ($DryRun) { Add-Step 'close game' 'DRY' "would stop pid $($running.Id -join ',')" }
+    if ($DryRun) { Add-Step 'close game' 'DRY' "running as pid $($running.Id -join ','); would $(if ($CloseRunningGame) { 'stop it' } else { 'refuse' })" }
+    elseif (-not $CloseRunningGame) {
+        Write-Host "Slay the Spire 2 is running (pid $($running.Id -join ',')). Close it yourself, then rerun." -ForegroundColor Yellow
+        Write-Host 'Nothing was changed. (-CloseRunningGame lets a human force it; automation must not.)'
+        exit 1
+    }
     else {
         $running | Stop-Process -Force
         $running | Wait-Process -Timeout 30 -ErrorAction SilentlyContinue
-        Add-Step 'close game' 'OK' 'stopped running instance'
+        Add-Step 'close game' 'OK' 'stopped running instance (-CloseRunningGame)'
     }
 } else { Add-Step 'close game' 'OK' 'not running' }
 

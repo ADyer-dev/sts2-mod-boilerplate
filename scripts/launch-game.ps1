@@ -7,7 +7,8 @@
   Steam client. Optionally closes a running copy first and passes launch arguments the game understands.
 
 .PARAMETER Restart
-  Close a running game before launching.
+  Close a running game before launching. For a human at the keyboard only: the player may be mid-run and
+  nothing here can tell. Automation must launch without it and ask the player to close the game instead.
 
 .PARAMETER NoMods
   Launch with the game's `nomods` argument (vanilla saves, no mod loading).
@@ -30,13 +31,16 @@ param(
 $ErrorActionPreference = 'Stop'
 $appId = 2868840
 
-if ($Restart) {
-    $running = Get-Process -Name SlayTheSpire2 -ErrorAction SilentlyContinue
-    if ($running) {
-        Write-Host 'Closing Slay the Spire 2...'
-        $running | Stop-Process -Force
-        $running | Wait-Process -Timeout 30 -ErrorAction SilentlyContinue
-    }
+$running = Get-Process -Name SlayTheSpire2 -ErrorAction SilentlyContinue
+if ($running -and -not $Restart) {
+    # a second steam launch of a running game just focuses it; say so instead of pretending to relaunch
+    Write-Host "Slay the Spire 2 is already running (pid $($running.Id -join ',')). Close it yourself, or a human may pass -Restart." -ForegroundColor Yellow
+    exit 1
+}
+if ($running -and $Restart) {
+    Write-Host 'Closing Slay the Spire 2 (-Restart)...'
+    $running | Stop-Process -Force
+    $running | Wait-Process -Timeout 30 -ErrorAction SilentlyContinue
 }
 
 $args = @()

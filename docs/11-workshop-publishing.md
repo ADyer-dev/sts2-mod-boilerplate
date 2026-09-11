@@ -106,7 +106,7 @@ This mirrors what BaseLib and MintySpire2 actually publish (§8) — short featu
 |---|---|---|
 | `README.md` | pitch, install (manual zip + Workshop link), quick start, credits | boilerplate's own `README.md` is a working example |
 | `CHANGELOG.md` | one section per version, `## vX.Y.Z - YYYY-MM-DD`, grouped `Added`/`Changed`/`Fixed` | not currently in the boilerplate; [Keep a Changelog](https://keepachangelog.com/) is a common convention — **format choice, not a Mega Crit requirement** |
-| `LICENSE` | MIT is what this boilerplate uses (`Copyright (c) 2026 Alexis Dyer`) — permissive, compatible with BaseLib being MIT-adjacent tooling; credit BaseLib and any borrowed code (see boilerplate `README.md` Credits section) in your own README regardless of license choice | [`LICENSE`](../LICENSE) |
+| `LICENSE` | MIT is what this boilerplate uses (`Copyright (c) 2026 Herz`) — permissive, compatible with BaseLib being MIT-adjacent tooling; credit BaseLib and any borrowed code (see boilerplate `README.md` Credits section) in your own README regardless of license choice | [`LICENSE`](../LICENSE) |
 
 ## 4. GitHub repository structure and workflow
 

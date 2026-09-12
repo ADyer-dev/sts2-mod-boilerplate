@@ -26,7 +26,7 @@ The script publishes into `dist/mods/` (never into your live game folder), remov
 
 ## Steam Workshop
 
-Mega Crit publishes the official uploader: [github.com/megacrit/sts2-mod-uploader](https://github.com/megacrit/sts2-mod-uploader). Download a release, or build it with `dotnet build`. Prerequisites, every `workshop.json` field, timing, rules, CI limits and a release pipeline are in [11 Steam Workshop publishing in depth](11-workshop-publishing.md).
+Mega Crit publishes the official uploader: [github.com/megacrit/sts2-mod-uploader](https://github.com/megacrit/sts2-mod-uploader). Download a release, or build it with `dotnet build`. Prerequisites, every `workshop.json` field, the committed `workshop/` folder, timing, rules, CI limits and the release flow are in [11 Steam Workshop publishing in depth](11-workshop-publishing.md).
 
 A workspace has four parts:
 
@@ -44,7 +44,9 @@ First upload:
 ModUploader.exe upload -w "<path>/dist/workshop/<id>"
 ```
 
-Steam must be running and logged in. The tool writes `mod_id.txt` into the workspace with the new Workshop item id; keep that file (copy it out of `dist/` before re-running the package script, or commit the workspace folder elsewhere). Updates use the same command; the tool reads `mod_id.txt` and only the `changeNote` needs editing.
+Steam must be running and logged in. The tool writes `mod_id.txt` into the workspace with the new Workshop item id; commit it as `workshop/mod_id.txt` next to `workshop/workshop.json` (the listing the package script copies into the workspace; `dist/` is wiped on every run). Updates use the same command with a new `-ChangeNote`; the tool reads `mod_id.txt` and updates the item.
+
+With [sts2-dev-mcp](../../sts2-dev-mcp) the same flow is `workshop_check_prerequisites`, then `workshop_deploy` with a change note and `confirmUpload: true`; the deploy is gated by a permission prompt that names the item about to be updated.
 
 Set `"visibility"` in `workshop.json` to `"private"` for the first upload, verify the item in the Steam client, then publish.
 

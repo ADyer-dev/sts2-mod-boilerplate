@@ -2,26 +2,33 @@
 # builds a distributable copy of the mod without touching the live game folder:
 #   dist/<ModId>-<version>.zip      extract into the game root; contains mods/<ModId>/{.dll,.json,.pck}
 #   dist/workshop/<ModId>/          workspace for mega crit's ModUploader (content/, workshop.json, image.png, README.md)
-# usage: scripts/package-release.sh [Configuration] [--include-symbols]
+# the listing comes from a committed workshop/ folder when present (workshop.json overrides the manifest-derived
+# defaults key by key; mod_id.txt is the published item id), otherwise from the manifest with the item left private.
+# usage: scripts/package-release.sh [Configuration] [--include-symbols] [--change-note "text"] [--repo-root path]
 set -euo pipefail
 
 configuration="Release"
 include_symbols=0
-for arg in "$@"; do
-  case "$arg" in
+change_note=""
+repo_root=""
+while [ $# -gt 0 ]; do
+  case "$1" in
     --include-symbols) include_symbols=1 ;;
-    *) configuration="$arg" ;;
+    --change-note) change_note="$2"; shift ;;
+    --repo-root) repo_root="$(cd "$2" && pwd)"; shift ;;
+    *) configuration="$1" ;;
   esac
+  shift
 done
 
-repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+[ -n "$repo_root" ] || repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$repo_root"
 csproj="$(ls ./*.csproj | head -1)"
 mod_id="$(basename "$csproj" .csproj)"
 manifest="$mod_id.json"
 
 json_field() { python3 -c "import json,sys; v=json.load(open(sys.argv[1], encoding='utf-8-sig')).get(sys.argv[2], ''); print(v if not isinstance(v, (list, dict)) else json.dumps(v))" "$manifest" "$1"; }
-name="$(json_field name)"; author="$(json_field author)"; version_raw="$(json_field version)"; description="$(json_field description)"
+name="$(json_field name)"; author="$(json_field author)"; version_raw="$(json_field version)"
 min_game="$(json_field min_game_version)"; has_dll="$(json_field has_dll)"; has_pck="$(json_field has_pck)"
 version="${version_raw#v}"
 
@@ -55,18 +62,34 @@ rm -f "$dist/README.txt"
 workshop="$dist/workshop/$mod_id"
 rm -rf "$workshop"; mkdir -p "$workshop/content/$mod_id"
 cp -R "$stage_mod/." "$workshop/content/$mod_id/"
-python3 - "$manifest" "$workshop/workshop.json" <<'EOF'
-import json, sys
+python3 - "$manifest" "$workshop/workshop.json" "$repo_root/workshop" "$change_note" <<'PY'
+import json, os, sys
 m = json.load(open(sys.argv[1], encoding="utf-8-sig"))
+listing_dir, change_note = sys.argv[3], sys.argv[4]
 # workshop dependencies are numeric steam workshop item ids, not manifest ids; unknown ones are left for the author
 known = {"BaseLib": 3737335127}
 ids = [d["id"] if isinstance(d, dict) else d for d in m.get("dependencies", [])]
-deps = [known[i] for i in ids if i in known]
-open(sys.argv[2] + ".unmapped", "w").write(", ".join(i for i in ids if i not in known))
-json.dump({"title": m["name"], "description": m.get("description", ""), "visibility": "private",
-           "changeNote": f"Version {m['version']}", "tags": [], "dependencies": deps, "contentDescriptors": []},
-          open(sys.argv[2], "w", encoding="utf-8"), indent=2)
-EOF
+listing = {"title": m["name"], "description": m.get("description", ""), "visibility": "private",
+           "changeNote": f"Version {m['version']}", "tags": [], "dependencies": [known[i] for i in ids if i in known],
+           "contentDescriptors": []}
+unmapped = [i for i in ids if i not in known]
+# a committed workshop/workshop.json overrides the defaults key by key; only keys the uploader knows are copied
+committed = os.path.join(listing_dir, "workshop.json")
+if os.path.exists(committed):
+    c = json.load(open(committed, encoding="utf-8-sig"))
+    for k in ("title", "description", "visibility", "changeNote", "tags", "dependencies", "contentDescriptors", "minBranch", "maxBranch"):
+        if c.get(k) is not None: listing[k] = c[k]
+    unmapped = []
+if change_note: listing["changeNote"] = change_note
+open(sys.argv[2] + ".unmapped", "w").write(", ".join(unmapped))
+json.dump(listing, open(sys.argv[2], "w", encoding="utf-8"), indent=2)
+# the published item id; the uploader reads the same file name from the workspace
+item_id = os.path.join(listing_dir, "mod_id.txt")
+if os.path.exists(item_id):
+    raw = open(item_id, encoding="utf-8-sig").read().strip()
+    if not raw.isdigit(): sys.exit(f"workshop/mod_id.txt must hold one numeric workshop item id, got '{raw}'")
+    open(os.path.join(os.path.dirname(sys.argv[2]), "mod_id.txt"), "w").write(raw)
+PY
 cp "$repo_root/$mod_id/mod_image.png" "$workshop/image.png"
 cat > "$workshop/README.md" <<EOF
 Workshop workspace for $name.
@@ -75,6 +98,7 @@ Workshop workspace for $name.
 2. Replace image.png with a preview under 1 MB if desired.
 3. From the ModUploader folder run: ModUploader upload -w "$workshop"
 Updates: rerun this script, then the same upload command; mod_id.txt keeps the workshop id.
+First upload: afterwards copy mod_id.txt into the repo's workshop/ folder so later uploads update the item.
 EOF
 
 echo "Package: $zip_path"

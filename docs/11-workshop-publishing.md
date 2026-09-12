@@ -40,26 +40,43 @@ Don't confuse this with the mod **manifest's** own `dependencies` (`{id, min_ver
 |---|---|---|
 | `image.png` | Required, must be **< 1 MB** | uploader validates this before any Steam call — [`UploadCommand.cs`](https://github.com/megacrit/sts2-mod-uploader/blob/main/src/UploadCommand.cs) |
 | `previews/` (optional) | Additional images beyond `image.png`, each < 1 MB, matched to existing Steam previews **by filename**; a file removed locally is removed from the item; omit the folder entirely to leave existing previews untouched | same |
-| `mod_id.txt` | Written automatically after the first successful upload; deleting it makes the next `upload` create a brand-new item instead of updating | same |
+| `mod_id.txt` | Written automatically after the first successful upload; deleting it makes the next `upload` create a brand-new item instead of updating. Commit it as `workshop/mod_id.txt` in the repo (below) so it survives the next package run | same |
 | `mod-uploader.log` | Written next to the executable on every run; attach it when reporting bugs to Mega Crit | [README](https://github.com/megacrit/sts2-mod-uploader/blob/main/README.md) |
 
 Commands: `ModUploader.exe new -w <dir>` (scaffold), `ModUploader.exe upload -w <dir> [-i <id>]` (create or update — `-i` overrides `mod_id.txt`), `ModUploader.exe remove -w <dir> [-i <id>]` (unpublish from Steam; the local workspace is untouched). [`Program.cs`](https://github.com/megacrit/sts2-mod-uploader/blob/main/src/Program.cs), [`RemoveCommand.cs`](https://github.com/megacrit/sts2-mod-uploader/blob/main/src/RemoveCommand.cs)
 
+### The committed `workshop/` folder
+
+`dist/` is wiped on every package run, so the listing lives in the repo and is copied into the workspace:
+
+| File | Content |
+|---|---|
+| `workshop/workshop.json` | the listing: `title`, `description` (Steam BBCode), `visibility`, `tags`, `dependencies` (numeric item ids), `contentDescriptors`, optional `minBranch`/`maxBranch`. Every key present overrides the manifest-derived default; `changeNote` is normally passed per release instead (`-ChangeNote`). The boilerplate ships a template that `rename-mod.*` retitles |
+| `workshop/mod_id.txt` | the published item id, one number. Absent until the first upload; copy it out of the workspace afterwards (`workshop_deploy` does this for you) |
+
+Without the folder `package-release.*` falls back to the manifest name and description, maps BaseLib to its item id, and leaves the item `private`.
+
 ## 2. Step-by-step: first publish and updates
+
+### With sts2-dev-mcp
+
+The [sts2-dev-mcp](../../sts2-dev-mcp) server wraps the whole flow in three tools an agent can call: `workshop_check_prerequisites` (validates `workshop/workshop.json` against what the uploader accepts, the preview image size, ModUploader, and whether Steam is running and logged in), `workshop_package` (this repo's `package-release.ps1` with `-RepoRoot`), and `workshop_deploy` (check, package, `ModUploader upload`, then writes a new item id back to `workshop/mod_id.txt`). The deploy refuses without `confirmUpload: true`, and the server's `workshop-guard.js` hook additionally requires a passing check from the last 30 minutes and asks the owner to approve the exact item and change note in the permission prompt. `dryRun: true` rehearses everything but the upload. The manual steps below are what those tools do.
+
+### By hand
 
 | # | Step | Typical time | Notes |
 |---|---|---|---|
-| 1 | Run `pwsh scripts/package-release.ps1` | seconds | produces `dist/workshop/<id>/` |
-| 2 | Edit `workshop.json`: title, description, `tags`, `dependencies` (Workshop IDs), `contentDescriptors`; leave `visibility: "private"` | a few minutes | boilerplate defaults `visibility` to `private` already |
+| 1 | Run `pwsh scripts/package-release.ps1 -ChangeNote "..."` | seconds | produces `dist/workshop/<id>/` from the committed `workshop/` folder |
+| 2 | Edit `workshop/workshop.json` in the repo (not the generated copy): title, description, `tags`, `dependencies` (Workshop IDs), `contentDescriptors`; leave `visibility: "private"`; rerun step 1 | a few minutes | boilerplate defaults `visibility` to `private` already |
 | 3 | Replace `image.png` (< 1 MB); add `previews/` if desired | minutes | |
 | 4 | Ensure Steam is running and logged in | — | one-time per session |
 | 5 | `ModUploader.exe upload -w dist/workshop/<id>` | upload time scales with content size — BaseLib is 1.22 MB, MintySpire2 is 0.61 MB, so a typical code+art mod uploads in **well under a minute** on a normal connection | writes `mod_id.txt`; opens the item's Steam overlay page on success |
 | 6 | Verify the item in the Steam client (title, image, description render correctly) | minutes | |
 | 7 | Accept the Workshop legal agreement in-browser if not already done | one-time | the tool only prints the link, does not accept it for you |
-| 8 | Flip `visibility` to `public`, re-run the upload command | seconds + propagation | **appearance/propagation time is not documented by Mega Crit**; Steam UGC uploads have no publicly-documented manual review queue for this game — the item becomes visible per its visibility setting once `SubmitItemUpdate` returns success |
-| 9 | Copy `mod_id.txt` out of `dist/` (it gets wiped by the next package script run) or commit the workspace elsewhere | — | per [`08-publishing.md`](08-publishing.md) |
+| 8 | Flip `visibility` to `public` in `workshop/workshop.json`, rerun steps 1 and 5 | seconds + propagation | **appearance/propagation time is not documented by Mega Crit**; Steam UGC uploads have no publicly-documented manual review queue for this game — the item becomes visible per its visibility setting once `SubmitItemUpdate` returns success |
+| 9 | Copy `mod_id.txt` from the workspace to `workshop/mod_id.txt` and commit it (`dist/` is wiped by the next package run) | — | `workshop_deploy` does this automatically |
 
-**Updates:** edit `changeNote`, rerun step 1, then step 5 — `mod_id.txt` makes it an update automatically.
+**Updates:** rerun step 1 with a new `-ChangeNote`, then step 5 — `mod_id.txt` makes it an update automatically.
 
 ### Workshop rules and content policy
 
@@ -138,62 +155,16 @@ Practical implication for a **self-hosted runner on the modder's own machine** (
 - It *can* be scripted (no console prompts in the upload path itself) **if** Steam is already running, already logged in, Steam Guard is already satisfied for that session, and — for a brand-new item — the legal agreement was accepted once beforehand in a browser.
 - It *cannot* recover from a Steam Guard prompt or a logged-out client unattended; a stalled `SteamAPI.InitEx` or an expired session will hang or fail the job with no interactive fallback. Treat the Workshop upload step as **semi-automated at best**: safe to script, but the runner's Steam session needs to be kept alive and authenticated out-of-band.
 
-### Proposed pipeline
+### Release flow
 
-```yaml
-# .github/workflows/release.yml
-name: release
+Because the compile, the `.pck` export and the upload all need the modder's own machine, the release flow runs there, from the agent session, with `validate.yml` as the only hosted step:
 
-on:
-  push:
-    tags: ["v*"]
+1. Bump `version` in the manifest, merge to `main`, tag `vX.Y.Z` (GitHub Releases with the zip attached are optional and manual).
+2. `workshop_check_prerequisites` on the repo; fix anything red.
+3. `workshop_deploy` with the change note and `confirmUpload: true`; approve the permission prompt. A dry run first is cheap.
+4. First publish only: accept the legal agreement (the result flags it), verify the item in Steam, then flip `visibility` in `workshop/workshop.json` and deploy again.
 
-jobs:
-  # hosted: fast, no game needed — reuses the same checks as validate.yml
-  validate:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: validate manifest, localization and id consistency
-        run: pwsh -c "echo 'see .github/workflows/validate.yml for the actual script'"
-        # in practice: call the existing validate job as a reusable workflow instead of duplicating it
-
-  # self-hosted: the modder's own PC with the game, .NET 9 SDK, and MegaDot installed
-  build-and-package:
-    needs: validate
-    runs-on: [self-hosted, sts2]
-    steps:
-      - uses: actions/checkout@v4
-      - name: publish (compile + export .pck)
-        run: dotnet publish -c Release
-      - name: package release zip and workshop workspace
-        run: pwsh scripts/package-release.ps1
-      - uses: actions/upload-artifact@v4
-        with:
-          name: release-zip
-          path: dist/*.zip
-
-  # hosted: attach the artifact from the self-hosted job to a GitHub Release
-  publish-release:
-    needs: build-and-package
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: release-zip
-          path: dist
-      - uses: softprops/action-gh-release@v2
-        with:
-          files: dist/*.zip
-          draft: true
-
-  # manual, documented — not run by CI: on the self-hosted machine, with Steam already
-  # logged in, review dist/workshop/<id>/workshop.json (bump changeNote) then:
-  #   ModUploader.exe upload -w dist/workshop/<id>
-```
-This mirrors the pattern ModUploader's own repo uses for its release builds (matrix `dotnet publish` per RID, artifacts, draft GitHub Release on tag push). [`release.yml`](https://github.com/megacrit/sts2-mod-uploader/blob/main/.github/workflows/release.yml)
+A tag-triggered GitHub Actions pipeline with a self-hosted runner was evaluated and dropped: it would have needed a permanently logged-in Steam session on the runner, could not recover from a Steam Guard prompt, and gained nothing over a local tool call that already has the game, MegaDot and Steam at hand. The constraints above still apply to any future automation.
 
 ## 6. Testing before release
 

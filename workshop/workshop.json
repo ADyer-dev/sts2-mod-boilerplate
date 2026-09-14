@@ -1,0 +1,8 @@
+{
+  "title": "Boilerplate Mod",
+  "description": "Boilerplate Mod\n\nOne-line pitch.\n\nFeatures\n- ...\n\nCompatibility\n- Game version: v0.111.0+\n- BaseLib: 3.4.5+\n- Multiplayer: ...\n\nSource & changelog: https://github.com/<you>/<repo>",
+  "visibility": "private",
+  "tags": [],
+  "dependencies": [3737335127],
+  "contentDescriptors": []
+}

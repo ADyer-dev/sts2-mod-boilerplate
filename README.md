@@ -2,7 +2,7 @@
 
 A complete, building, loadable starting point for **Slay the Spire 2** mods, with a guide that explains every moving part. Clone it, rename it, run two commands, and your mod is in the game.
 
-Verified on **Slay the Spire 2 v0.111.0** with **BaseLib 3.4.5**, **.NET SDK 9** and **MegaDot 4.5.1-m.14** on 2026-09-09.
+Verified on **Slay the Spire 2 v0.111.0** with **.NET SDK 9** and **MegaDot 4.5.1-m.14**: BaseLib 3.4.5 on 2026-09-09, BaseLib 3.4.7 on 2026-09-14. The manifest asks for BaseLib 3.4.5 or newer.
 
 ## What you get
 
@@ -13,8 +13,10 @@ Verified on **Slay the Spire 2 v0.111.0** with **BaseLib 3.4.5**, **.NET SDK 9**
 | A run rule and a config screen | hook-only singleton plus a Mod Settings page with a toggle and a slider |
 | A Harmony patch | the minimal, safe shape of a patch |
 | Placeholder art at the right sizes | the build works before you draw anything |
-| Scripts | `check-env`, `rename-mod`, `package-release` (PowerShell and bash), `pck-extract.py`, `update-decompiled.ps1` (local diffable decompile of each game version), `launch-game.ps1` and `test-cycle.ps1` (restart into a profile and verify the load from the log) |
-| The guide in `docs/` | prerequisites, step-by-step setup, anatomy, build internals, extension recipes, an API cheat sheet with all 182 hooks, debugging, publishing, troubleshooting |
+| Scripts | `check-env`, `rename-mod`, `package-release` (PowerShell and bash; release zip plus the ModUploader workspace, listing taken from `workshop/`), `pck-extract.py`, `update-decompiled.ps1` (local diffable decompile of each game version), `launch-game.ps1` and `test-cycle.ps1` (launch into a profile and verify the load from the log; they never close a running game) |
+| `workshop/` | the Steam Workshop listing template (`workshop.json`); the item id joins it as `mod_id.txt` after the first upload, so a release never depends on anything under `dist/` |
+| `.github/workflows/validate.yml` | hosted check of the manifest, localization tables and id consistency on every push |
+| The guide in `docs/` | prerequisites, step-by-step setup, anatomy, build internals, extension recipes, an API cheat sheet with all 182 hooks, debugging, publishing, Workshop publishing in depth, troubleshooting |
 | `CLAUDE.md` | instructions so Claude Code and other coding agents can extend the mod correctly |
 
 ## Quick start
@@ -49,7 +51,7 @@ Launch the game, accept mod loading (it restarts once), open **Settings → Mod 
 | [11 Workshop publishing in depth](docs/11-workshop-publishing.md) | prerequisites, uploader behavior, the committed `workshop/` listing, rules, repo layout, CI/CD limits, release flow, testing checklist |
 | [Friction log](docs/friction-log.md) | every pain point met so far, with what should exist to prevent it; contribute yours |
 
-Working with an agent? The sibling repo [sts2-dev-mcp](https://github.com/ADyer-dev/sts2-dev-mcp) is an MCP server that exposes this repo's scripts and the decompiled reference as tools (paths, prerequisites, `ref_get_type`, localization search, version diffs, a friction log). Install it once with its `scripts/install.ps1`.
+Working with an agent? The sibling repo [sts2-dev-mcp](https://github.com/ADyer-dev/sts2-dev-mcp) is an MCP server that exposes this repo's scripts and the decompiled reference as tools (paths, prerequisites, `ref_get_type`, localization search, version diffs across the live and beta branches, a vanilla compendium of cards, relics, monsters and rules, a friction log, and Workshop packaging and upload). Install it once with its `scripts/install.ps1`.
 
 ## Design choices
 
@@ -66,8 +68,10 @@ Directory.Build.props, Sts2PathDiscovery.props, local.props.example
 project.godot, export_presets.cfg        headless export configuration
 BoilerplateMod/                          packed resources: images/, localization/, mod_image.png
 src/                                     C#: ModEntry, ModConfig, Resources/, Content/, Patches/
-scripts/                                 check-env, rename-mod, package-release, pck-extract
+scripts/                                 check-env, rename-mod, package-release, pck-extract, update-decompiled, launch-game, test-cycle
+workshop/                                Steam Workshop listing (workshop.json; mod_id.txt after the first upload)
 docs/                                    the guide
+.github/workflows/validate.yml           hosted validation on push
 ```
 
 ## Credits

@@ -172,6 +172,7 @@ A tag-triggered GitHub Actions pipeline with a self-hosted runner was evaluated 
 |---|---|---|
 | Fresh install of the packaged zip | delete `<game>/mods/<id>/`, extract the zip, launch | `08-publishing.md` "Before you ship" |
 | Clean profile | new save profile, verify no crash on menu/run start | `scripts/test-cycle.ps1 -Profile <1-3>` selects a profile and watches the log for mod init + main menu, pass/fail table | [`test-cycle.ps1`](../scripts/test-cycle.ps1) |
+| Local build vs the subscribed copy | once the item is published and you subscribe to it, the game sees two copies of the same id. `ModManager.RemoveDisabledMods` keeps the one with the higher manifest version, the local one on a tie, and disables the other; a local build older than the published item never runs. Keep the manifest `version` at or above the published one while developing | `test-cycle.ps1` refuses to launch when the Workshop copy would win (`workshop copy` row) and reads the loader's warning afterwards (`copy loaded` row); never edit Steam's workshop folder to work around it | [`test-cycle.ps1`](../scripts/test-cycle.ps1) |
 | Co-op, partner has the mod | verify sync/behavior in a shared run | not automated by any script here — manual | — |
 | Co-op, partner does not have the mod | verify the game's own compatibility handling degrades gracefully (or blocks joining, per game behavior) | manual; **exact host/client requirement for STS2 co-op mods is not documented in this repo** | — |
 | Save/reload | start a run, save, quit, reload, confirm mod state persists | manual | — |

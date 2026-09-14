@@ -5,12 +5,17 @@
 .DESCRIPTION
   The repeatable "new version -> in game" check:
     1. closes the game if it is running,
-    2. optionally selects a save profile by editing last_profile_id in the modded profile.save (backup kept),
-    3. launches through Steam,
-    4. watches the new log for three milestones: the profile being initialized, the mod's initialization line,
-       and the main menu being reached,
-    5. prints a pass/fail table and exits 0 or 1.
-  The mod to verify defaults to the project in the current directory (manifest next to the .csproj).
+    2. makes sure the local build in <game>/mods/<id>/ is the copy the game will keep: when the same mod is also
+       installed from the Steam Workshop, the game loads whichever copy has the higher manifest version and, on a
+       tie, the local one (ModManager.RemoveDisabledMods). A local build older than the published item is silently
+       ignored, so the script refuses to launch in that case,
+    3. optionally selects a save profile by editing last_profile_id in the modded profile.save (backup kept),
+    4. launches through Steam,
+    5. watches the new log for three milestones: the profile being initialized, the mod's initialization line,
+       and the main menu being reached, and reads which copy the game kept when both were present,
+    6. prints a pass/fail table and exits 0 or 1.
+  The mod to verify defaults to the project in the current directory (manifest next to the .csproj). The Workshop
+  copy is located through <repo>/workshop/mod_id.txt (the published item id) in the game's own Steam library.
 
 .PARAMETER Profile
   Save profile to select before launching (1-3). Omit to keep the game's current selection.
@@ -50,17 +55,62 @@ $appId = 2868840
 $userData = Join-Path $env:APPDATA 'SlayTheSpire2'
 $logDir = Join-Path $userData 'logs'
 
-# resolve the mod from the manifest in the current directory when not given
-if (-not $ModId -or -not $ModName) {
-    $csproj = Get-ChildItem -Path (Get-Location) -Filter '*.csproj' -ErrorAction SilentlyContinue | Select-Object -First 1
-    if (-not $csproj) { throw 'Run from a mod project folder or pass -ModId and -ModName.' }
-    $manifest = Get-Content (Join-Path $csproj.DirectoryName "$([IO.Path]::GetFileNameWithoutExtension($csproj.Name)).json") -Raw -Encoding UTF8 | ConvertFrom-Json
-    if (-not $ModId) { $ModId = $manifest.id }
-    if (-not $ModName) { $ModName = $manifest.name }
+# resolve the mod from the manifest in the current directory; the manifest version is needed for the workshop
+# comparison even when -ModId and -ModName are given
+$repoRoot = $null; $localVersion = $null
+$csproj = Get-ChildItem -Path (Get-Location) -Filter '*.csproj' -ErrorAction SilentlyContinue | Select-Object -First 1
+if ($csproj) {
+    $repoRoot = $csproj.DirectoryName
+    $manifestPath = Join-Path $repoRoot "$([IO.Path]::GetFileNameWithoutExtension($csproj.Name)).json"
+    if (Test-Path $manifestPath) {
+        $manifest = Get-Content $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        if (-not $ModId) { $ModId = $manifest.id }
+        if (-not $ModName) { $ModName = $manifest.name }
+        $localVersion = $manifest.version
+    }
 }
+if (-not $ModId -or -not $ModName) { throw 'Run from a mod project folder or pass -ModId and -ModName.' }
 
 $results = New-Object System.Collections.Generic.List[object]
 function Add-Step([string]$Step, [string]$Status, [string]$Detail) { $results.Add([pscustomobject]@{ Step = $Step; Status = $Status; Detail = $Detail }) }
+
+# game folder: local.props override, then the registry, then every steam library (same order as the build)
+function Find-GamePath {
+    if ($repoRoot) {
+        $props = Join-Path $repoRoot 'local.props'
+        if (Test-Path $props) {
+            $m = [regex]::Match((Get-Content $props -Raw), '<Sts2Path>\s*([^<]+?)\s*</Sts2Path>')
+            if ($m.Success -and (Test-Path (Join-Path $m.Groups[1].Value 'release_info.json'))) { return $m.Groups[1].Value }
+        }
+    }
+    $candidates = @()
+    try { $candidates += (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Steam App 2868840' -ErrorAction Stop).InstallLocation } catch {}
+    try {
+        $steam = (Get-ItemProperty 'HKCU:\Software\Valve\Steam' -ErrorAction Stop).SteamPath
+        $candidates += Join-Path $steam 'steamapps\common\Slay the Spire 2'
+        $vdf = Join-Path $steam 'steamapps\libraryfolders.vdf'
+        if (Test-Path $vdf) {
+            foreach ($m in [regex]::Matches((Get-Content $vdf -Raw), '"path"\s+"([^"]+)"')) {
+                $candidates += Join-Path ($m.Groups[1].Value -replace '\\\\', '\') 'steamapps\common\Slay the Spire 2'
+            }
+        }
+    } catch {}
+    $candidates += 'C:\Program Files (x86)\Steam\steamapps\common\Slay the Spire 2'
+    return $candidates | Where-Object { $_ -and (Test-Path (Join-Path $_ 'release_info.json')) } | Select-Object -First 1
+}
+
+# "v1.2.3" -> comparable [int[]]; $null when the game's SemanticVersion parser would also give up, in which case the
+# game keeps the local copy
+function Parse-Version([string]$text) {
+    if (-not $text) { return $null }
+    $m = [regex]::Match($text.Trim(), '^v?(\d+)\.(\d+)\.(\d+)')
+    if (-not $m.Success) { return $null }
+    return @([int]$m.Groups[1].Value, [int]$m.Groups[2].Value, [int]$m.Groups[3].Value)
+}
+function Compare-Version([int[]]$a, [int[]]$b) {
+    for ($i = 0; $i -lt 3; $i++) { if ($a[$i] -ne $b[$i]) { return $a[$i] - $b[$i] } }
+    return 0
+}
 
 # 1. the game must not be running. it is only stopped when a human explicitly asked for it with
 #    -CloseRunningGame; otherwise refuse before touching the profile file, so a mid-run player loses nothing.
@@ -79,7 +129,54 @@ if ($running) {
     }
 } else { Add-Step 'close game' 'OK' 'not running' }
 
-# 2. select profile: the modded account folder is what a modded launch reads
+# 2. which copy will the game keep? the local build must exist, and when the workshop item is installed too its
+#    version must not be higher than the local manifest's, or the game disables the local build and the test
+#    silently runs the published one. refuse before touching anything else in that case.
+$gamePath = Find-GamePath
+$workshopVersion = $null; $workshopManifest = $null
+if (-not $gamePath) {
+    Add-Step 'local copy' 'FAIL' 'game folder not found (registry, steam libraries, local.props Sts2Path)'
+} else {
+    $localManifest = Join-Path $gamePath "mods\$ModId\$ModId.json"
+    if (Test-Path $localManifest) {
+        $deployed = (Get-Content $localManifest -Raw -Encoding UTF8 | ConvertFrom-Json).version
+        Add-Step 'local copy' 'OK' "$deployed deployed in $(Join-Path $gamePath "mods\$ModId")"
+        if ($localVersion -and $deployed -ne $localVersion) { Add-Step 'local copy' 'FAIL' "deployed manifest is $deployed but the repo manifest is $localVersion; run dotnet build or dotnet publish first" }
+    } else {
+        Add-Step 'local copy' 'FAIL' "nothing deployed at $localManifest; run dotnet build or dotnet publish first"
+    }
+
+    $itemIdFile = if ($repoRoot) { Join-Path $repoRoot 'workshop\mod_id.txt' } else { $null }
+    if ($itemIdFile -and (Test-Path $itemIdFile)) {
+        $itemId = (Get-Content $itemIdFile -Raw).Trim()
+        # the workshop content folder sits in the same steam library as the game: <library>/steamapps/workshop/content/<app>/<item>
+        $workshopDir = Join-Path (Split-Path (Split-Path $gamePath -Parent) -Parent) "workshop\content\$appId\$itemId"
+        $workshopManifest = Get-ChildItem -Path $workshopDir -Filter "$ModId.json" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+        if (-not $workshopManifest) {
+            Add-Step 'workshop copy' 'OK' "item $itemId is not installed (not subscribed, or not downloaded yet); only the local build exists"
+        } else {
+            $workshopVersion = (Get-Content $workshopManifest.FullName -Raw -Encoding UTF8 | ConvertFrom-Json).version
+            $lv = Parse-Version $localVersion; $wv = Parse-Version $workshopVersion
+            if (-not $lv -or -not $wv) {
+                Add-Step 'workshop copy' 'OK' "item $itemId is $workshopVersion, local is $localVersion; a version the game cannot parse makes it keep the local build"
+            } elseif ((Compare-Version $wv $lv) -gt 0) {
+                Add-Step 'workshop copy' 'FAIL' "item $itemId is $workshopVersion, newer than the local $localVersion, so the game would disable the local build. Bump the manifest version (at least $workshopVersion) or unsubscribe, then rerun"
+            } else {
+                Add-Step 'workshop copy' 'OK' "item $itemId is $workshopVersion, local is $localVersion; the game will disable the workshop copy and keep the local build"
+            }
+        }
+    } else {
+        Add-Step 'workshop copy' 'OK' 'no workshop/mod_id.txt in the repo; nothing published to compete with'
+    }
+}
+$blocked = $results | Where-Object { $_.Status -eq 'FAIL' }
+if ($blocked -and -not $DryRun) {
+    $results | Format-Table -AutoSize -Wrap
+    Write-Host "FAIL before launch: $($blocked.Step -join ', '). Nothing was changed." -ForegroundColor Red
+    exit 1
+}
+
+# 3. select profile: the modded account folder is what a modded launch reads
 if ($Profile) {
     $profileFile = Get-ChildItem -Path (Join-Path $userData 'steam') -Filter 'profile.save' -Recurse -ErrorAction SilentlyContinue |
         Where-Object { $_.DirectoryName -match '\\modded$' } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
@@ -96,7 +193,7 @@ if ($Profile) {
     }
 }
 
-# 3. launch via steam. the game always writes to godot.log and, at startup, rotates the previous session's
+# 4. launch via steam. the game always writes to godot.log and, at startup, rotates the previous session's
 #    file to godot<timestamp>.log; the timestamped files are therefore old sessions, never the live one
 $liveLog = Join-Path $logDir 'godot.log'
 $launchedAt = Get-Date
@@ -119,7 +216,7 @@ while (-not $log -and (Get-Date) -lt $deadline) {
 if (-not $log) { Add-Step 'log' 'FAIL' "godot.log was not rewritten in $logDir within $TimeoutSec s"; $results | Format-Table -AutoSize -Wrap; exit 1 }
 Add-Step 'log' 'OK' "$($log.Name) (rewritten $($log.LastWriteTime.ToString('HH:mm:ss')))"
 
-# 4. wait for milestones; the log is read whole each poll because the game keeps it open
+# 5. wait for milestones; the log is read whole each poll because the game keeps it open
 $modLine = "Finished mod initialization for '$ModName' ($ModId)"
 $seenProfile = $null; $seenMod = $false; $seenMenu = $false; $errors = @()
 while ((Get-Date) -lt $deadline -and -not $seenMenu) {
@@ -134,6 +231,16 @@ $text = Get-Content $log.FullName -Raw -Encoding UTF8 -ErrorAction SilentlyConti
 $errors = @([regex]::Matches($text, "(?m)^.*\[ERROR\].*$ModId.*$") | ForEach-Object { $_.Value.Trim() } | Select-Object -First 5)
 
 Add-Step 'mod initialized' $(if ($seenMod) { 'OK' } else { 'FAIL' }) $modLine
+# which copy did the game keep? the loader logs one warning per duplicate id; "disabling the local version" means the
+# build under test never ran. a mod switched off in the Mods menu is skipped before that comparison, so the
+# enabled row carries the failure and the copy row stays neutral
+$disabledInSettings = $text -match "Skipping loading mod $ModId, it is set to disabled in settings"
+if ($text -match "Mod with ID $ModId .*disabling the local version") { Add-Step 'copy loaded' 'FAIL' 'the game disabled the local build in favor of the workshop copy; bump the manifest version or unsubscribe' }
+elseif ($text -match "Mod with ID $ModId .*[Dd]isabling the Steam workshop version") { Add-Step 'copy loaded' 'OK' 'local build; the game disabled the workshop copy' }
+elseif ($disabledInSettings) { Add-Step 'copy loaded' 'PENDING' 'not decided; the mod was skipped before the duplicate check (see mod enabled)' }
+elseif ($workshopManifest) { Add-Step 'copy loaded' 'FAIL' "both copies exist but the log reports no duplicate for $ModId; read the log" }
+else { Add-Step 'copy loaded' 'OK' 'local build; no workshop copy installed' }
+Add-Step 'mod enabled' $(if ($disabledInSettings) { 'FAIL' } else { 'OK' }) $(if ($disabledInSettings) { 'disabled in the game''s Mods menu; enable it there (the game restarts) and rerun' } else { 'not disabled in the Mods menu' })
 if ($Profile) { Add-Step 'profile' $(if ($seenProfile -eq "$Profile") { 'OK' } elseif ($seenProfile) { 'FAIL' } else { 'PENDING' }) $(if ($seenProfile) { "profile$seenProfile initialized" } else { 'profile is initialized when the player picks one; not reached yet' }) }
 Add-Step 'main menu' $(if ($seenMenu) { 'OK' } else { 'FAIL' }) $(if ($seenMenu) { 'reached' } else { "not reached within $TimeoutSec s (first launch after a mod change shows a consent dialog that must be clicked)" })
 Add-Step 'errors' $(if ($errors.Count) { 'FAIL' } else { 'OK' }) $(if ($errors.Count) { $errors -join "`n" } else { "no [ERROR] lines mention $ModId" })

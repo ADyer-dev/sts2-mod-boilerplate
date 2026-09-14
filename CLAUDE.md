@@ -21,6 +21,8 @@ A Slay the Spire 2 mod (C#, .NET 9, Godot 4.5.1 via MegaDot, BaseLib framework).
 
 Close the game before building; the deploy step fails on locked files. There is no hot reload; restart the game to test.
 
+Once the mod is on the Workshop, the subscribed copy competes with the local build: the game keeps whichever copy of an id has the higher manifest version and, on a tie, the local one, and it silently disables the other. Keep the manifest `version` at or above the published item while developing, and test with `scripts/test-cycle.ps1`: it refuses to launch when the Workshop copy would win and reports which copy the game kept (`workshop copy`, `copy loaded`, `mod enabled` rows).
+
 ## Invariants (do not break)
 
 1. **The id rule.** Manifest `id`, file names, resource folder, `AssemblyName`, and the C# root namespace are all the same PascalCase word. Rename only with `scripts/rename-mod.*`.

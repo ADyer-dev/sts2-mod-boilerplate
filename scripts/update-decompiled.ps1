@@ -15,7 +15,13 @@
   Folder for the reference repository. Default: <this repo>/../decompiled.
 
 .PARAMETER GamePath
-  Game root override. Default: auto-detected like the build does.
+  Game root override. Default: auto-detected like the build does. A folder outside a Steam library (a second branch
+  fetched with SteamCMD) works too: BaseLib is then taken from the Steam install's Workshop item, since the
+  Workshop copy is the same for every branch.
+
+.PARAMETER BaseLibDll
+  BaseLib.dll override. Default: the Workshop item next to the game (or next to the auto-detected Steam install
+  when -GamePath points elsewhere), then <game>/mods/BaseLib/BaseLib.dll.
 
 .PARAMETER Force
   Decompile even when the current version is already committed.
@@ -27,6 +33,7 @@
 param(
     [string]$OutputRoot = (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'decompiled'),
     [string]$GamePath,
+    [string]$BaseLibDll,
     [switch]$Force
 )
 
@@ -71,11 +78,18 @@ $dataDir = Join-Path $GamePath 'data_sts2_windows_x86_64'
 $sts2Dll = Join-Path $dataDir 'sts2.dll'
 if (-not (Test-Path $sts2Dll)) { throw "sts2.dll not found in $dataDir" }
 
-$steamRoot = Split-Path (Split-Path $GamePath -Parent) -Parent
-$baseLibDll = @(
-    (Join-Path $steamRoot 'workshop\content\2868840\3737335127\BaseLib\BaseLib.dll'),
-    (Join-Path $GamePath 'mods\BaseLib\BaseLib.dll')
-) | Where-Object { Test-Path $_ } | Select-Object -First 1
+# baselib comes from the workshop item beside whichever steam library holds the game. a -GamePath outside any
+# library (a branch fetched by steamcmd into its own folder) has no workshop beside it, so the auto-detected steam
+# install's library is searched as well; the workshop copy is branch-independent
+$candidates = @()
+if ($BaseLibDll) { $candidates += $BaseLibDll }
+foreach ($game in @($GamePath, (Find-Game)) | Where-Object { $_ } | Select-Object -Unique) {
+    $steamRoot = Split-Path (Split-Path $game -Parent) -Parent
+    $candidates += Join-Path $steamRoot 'workshop\content\2868840\3737335127\BaseLib\BaseLib.dll'
+}
+$candidates += Join-Path $GamePath 'mods\BaseLib\BaseLib.dll'
+$baseLibDll = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+if (-not $baseLibDll) { Write-Warning 'BaseLib.dll not found (Workshop item 3737335127 or <game>/mods/BaseLib); only sts2 will be decompiled. Pass -BaseLibDll to point at one.' }
 
 # local-only repository
 if (-not (Test-Path (Join-Path $OutputRoot '.git'))) {

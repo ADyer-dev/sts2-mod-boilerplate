@@ -231,16 +231,26 @@ $text = Get-Content $log.FullName -Raw -Encoding UTF8 -ErrorAction SilentlyConti
 $errors = @([regex]::Matches($text, "(?m)^.*\[ERROR\].*$ModId.*$") | ForEach-Object { $_.Value.Trim() } | Select-Object -First 5)
 
 Add-Step 'mod initialized' $(if ($seenMod) { 'OK' } else { 'FAIL' }) $modLine
-# which copy did the game keep? the loader logs one warning per duplicate id; "disabling the local version" means the
-# build under test never ran. a mod switched off in the Mods menu is skipped before that comparison, so the
-# enabled row carries the failure and the copy row stays neutral
+# which copy did the game load? the loader names the dll it loads, which is the one authoritative line. the Mods menu
+# switch is per copy: "Skipping loading mod <id>, it is set to disabled in settings" can refer to the workshop copy
+# alone, in which case the local build still loads and no duplicate comparison happens
 $disabledInSettings = $text -match "Skipping loading mod $ModId, it is set to disabled in settings"
-if ($text -match "Mod with ID $ModId .*disabling the local version") { Add-Step 'copy loaded' 'FAIL' 'the game disabled the local build in favor of the workshop copy; bump the manifest version or unsubscribe' }
-elseif ($text -match "Mod with ID $ModId .*[Dd]isabling the Steam workshop version") { Add-Step 'copy loaded' 'OK' 'local build; the game disabled the workshop copy' }
-elseif ($disabledInSettings) { Add-Step 'copy loaded' 'PENDING' 'not decided; the mod was skipped before the duplicate check (see mod enabled)' }
-elseif ($workshopManifest) { Add-Step 'copy loaded' 'FAIL' "both copies exist but the log reports no duplicate for $ModId; read the log" }
-else { Add-Step 'copy loaded' 'OK' 'local build; no workshop copy installed' }
-Add-Step 'mod enabled' $(if ($disabledInSettings) { 'FAIL' } else { 'OK' }) $(if ($disabledInSettings) { 'disabled in the game''s Mods menu; enable it there (the game restarts) and rerun' } else { 'not disabled in the Mods menu' })
+$loadedDll = [regex]::Match($text, "Loading assembly DLL (?<path>[^\r\n]*\\$ModId\.dll)").Groups['path'].Value
+if ($loadedDll -and $gamePath -and $loadedDll.StartsWith((Join-Path $gamePath 'mods'), [StringComparison]::OrdinalIgnoreCase)) {
+    Add-Step 'copy loaded' 'OK' "local build: $loadedDll"
+} elseif ($loadedDll -match '\\workshop\\content\\') {
+    $why = if ($text -match "Mod with ID $ModId .*disabling the local version") { 'the workshop copy is newer; bump the manifest version' } elseif ($disabledInSettings) { 'the local copy is switched off in the Mods menu; enable it there' } else { 'read the log' }
+    Add-Step 'copy loaded' 'FAIL' "the workshop copy loaded, not the local build ($why): $loadedDll"
+} elseif ($loadedDll) {
+    Add-Step 'copy loaded' 'FAIL' "loaded from an unexpected place: $loadedDll"
+} elseif ($seenMod) {
+    Add-Step 'copy loaded' 'FAIL' 'the mod initialized but no "Loading assembly DLL" line names it; read the log'
+} else {
+    Add-Step 'copy loaded' 'FAIL' 'no copy loaded'
+}
+if ($disabledInSettings -and -not $seenMod) { Add-Step 'mod enabled' 'FAIL' 'every copy is switched off in the game''s Mods menu; enable the mod there (the game restarts) and rerun' }
+elseif ($disabledInSettings) { Add-Step 'mod enabled' 'OK' 'one copy is switched off in the Mods menu; the other loaded (see copy loaded)' }
+else { Add-Step 'mod enabled' 'OK' 'not switched off in the Mods menu' }
 if ($Profile) { Add-Step 'profile' $(if ($seenProfile -eq "$Profile") { 'OK' } elseif ($seenProfile) { 'FAIL' } else { 'PENDING' }) $(if ($seenProfile) { "profile$seenProfile initialized" } else { 'profile is initialized when the player picks one; not reached yet' }) }
 Add-Step 'main menu' $(if ($seenMenu) { 'OK' } else { 'FAIL' }) $(if ($seenMenu) { 'reached' } else { "not reached within $TimeoutSec s (first launch after a mod change shows a consent dialog that must be clicked)" })
 Add-Step 'errors' $(if ($errors.Count) { 'FAIL' } else { 'OK' }) $(if ($errors.Count) { $errors -join "`n" } else { "no [ERROR] lines mention $ModId" })

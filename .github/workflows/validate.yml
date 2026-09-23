@@ -41,6 +41,16 @@ jobs:
           for ns in set(re.findall(r"^namespace\s+([A-Za-z0-9_.]+)", src, re.M)):
               if ns.split(".")[0] != mod_id: errors.append(f"namespace '{ns}' must start with '{mod_id}'")
 
+          # `dotnet publish` on a solution builds Release by default (.NET 8+), and fails with MSB4126 if the
+          # solution does not declare it; `dotnet build` uses Debug. both must exist and map every project.
+          for sln in glob.glob("*.sln"):
+              text = open(sln, encoding="utf-8-sig").read()
+              project_guids = re.findall(r'^Project\("\{[^}]+\}"\) = "[^"]+", "[^"]+", "(\{[^}]+\})"', text, re.M)
+              for config in ("Debug|Any CPU", "Release|Any CPU"):
+                  if f"{config} = {config}" not in text: errors.append(f"{sln}: missing solution configuration '{config}'")
+                  for guid in project_guids:
+                      if f"{guid}.{config}.Build.0" not in text: errors.append(f"{sln}: project {guid} is not built in '{config}'")
+
           for e in errors: print("::error::" + e)
           print("ok" if not errors else f"{len(errors)} problem(s)")
           sys.exit(1 if errors else 0)

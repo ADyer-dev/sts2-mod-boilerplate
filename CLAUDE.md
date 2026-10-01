@@ -16,6 +16,7 @@ A Slay the Spire 2 mod (C#, .NET 9, Godot 4.5.1 via MegaDot, BaseLib framework).
 | build without touching the game | `dotnet build -p:SkipModsCopy=true` |
 | release artifacts | `pwsh scripts/package-release.ps1` |
 | publish to the Steam Workshop | sts2-dev-mcp `workshop_check_prerequisites` then `workshop_deploy` (confirm in the prompt); by hand: `ModUploader.exe upload -w dist/workshop/<id>`. Listing and item id live in `workshop/` |
+| test co-op alone (host + 1-3 clients on this PC, Steam skipped, isolated saves) | `pwsh scripts/mp-test.ps1 [-Clients 1-3] [-ModPath <mod folder>] [-Prepare]`; see `docs/11-workshop-publishing.md` "Testing co-op alone" |
 | inspect a pack | `python scripts/pck-extract.py <file.pck> --list` |
 | read game code | `ilspycmd --disable-updatecheck -t <FullTypeName> "<game>/data_sts2_windows_x86_64/sts2.dll"` |
 

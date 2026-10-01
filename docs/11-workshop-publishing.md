@@ -173,12 +173,37 @@ A tag-triggered GitHub Actions pipeline with a self-hosted runner was evaluated 
 | Fresh install of the packaged zip | delete `<game>/mods/<id>/`, extract the zip, launch | `08-publishing.md` "Before you ship" |
 | Clean profile | new save profile, verify no crash on menu/run start | `scripts/test-cycle.ps1 -Profile <1-3>` selects a profile and watches the log for mod init + main menu, pass/fail table | [`test-cycle.ps1`](../scripts/test-cycle.ps1) |
 | Local build vs the subscribed copy | once the item is published and you subscribe to it, the game sees two copies of the same id. `ModManager.RemoveDisabledMods` keeps the one with the higher manifest version, the local one on a tie, and disables the other; a local build older than the published item never runs. Keep the manifest `version` at or above the published one while developing | `test-cycle.ps1` refuses to launch when the Workshop copy would win (`workshop copy` row) and reads the loader's warning afterwards (`copy loaded` row); never edit Steam's workshop folder to work around it | [`test-cycle.ps1`](../scripts/test-cycle.ps1) |
-| Co-op, partner has the mod | verify sync/behavior in a shared run | not automated by any script here — manual | — |
+| Co-op, partner has the mod | verify sync/behavior in a shared run | `scripts/mp-test.ps1` runs a host and 1-3 clients on one PC, no second player needed; see "Testing co-op alone" below | [`mp-test.ps1`](../scripts/mp-test.ps1) |
 | Co-op, partner does not have the mod | verify the game's own compatibility handling degrades gracefully (or blocks joining, per game behavior) | manual; **exact host/client requirement for STS2 co-op mods is not documented in this repo** | — |
 | Save/reload | start a run, save, quit, reload, confirm mod state persists | manual | — |
 | Game update compatibility | after any STS2 patch, re-run the "Maintenance after game updates" steps in `08-publishing.md` (read `release_info.json`, rebuild, re-decompile patched types, retest a new run and a carried-over save) | `08-publishing.md` §"Maintenance after game updates" | — |
 
-`test-cycle.ps1` covers the "does it load and reach the main menu without [ERROR] lines" portion of this list automatically; the rest (co-op, save/reload, gameplay correctness) is manual playtesting.
+`test-cycle.ps1` covers the "does it load and reach the main menu without [ERROR] lines" portion of this list automatically, and `mp-test.ps1` sets up the co-op session; the rest (save/reload, gameplay correctness, what a co-op session should show) is manual playtesting.
+
+### Testing co-op alone
+
+`scripts/mp-test.ps1` starts one host and 1-3 client windows of the game on the same PC, linked over localhost, so a co-op mod can be tested without a second player.
+
+```
+pwsh scripts/mp-test.ps1                    # host + 1 client
+pwsh scripts/mp-test.ps1 -Clients 2 -ModPath C:\src\MyMod\dist\MyMod
+pwsh scripts/mp-test.ps1 -Prepare           # build the mirror and install mods, launch nothing
+```
+
+How it works:
+
+- **Dev switches.** `--fastmp host_standard` makes the host listen on ENet `127.0.0.1:33771`; `--fastmp join --clientId 1000` makes a client connect to it with no Steam lobby. `--force-steam off` skips Steam initialization so the null platform is used. The host is player id 1, clients are 1000, 2000, 3000.
+- **Save isolation.** Without Steam each copy saves under `%APPDATA%\SlayTheSpire2\default\<id>\`, never under the `steam\<steamId>\` profiles you play on. Every copy also logs to its own file in `%LOCALAPPDATA%\sts2-mp-test\logs\`, so the play game's `godot.log` is untouched.
+- **Mirror.** The copies run from `%LOCALAPPDATA%\sts2-mp-test\game`, a hardlinked mirror of the install (no extra disk space) with its own `mods` folder. The Steam install and its `mods` folder are only read. The mirror is rebuilt after a game patch. If the Steam library is on a different volume than `%LOCALAPPDATA%`, hardlinks fail and the script copies the files instead (about 3 GB).
+- **Mods.** Without Steam the game ignores Workshop subscriptions, so the script copies BaseLib (`-WorkshopId`, default `3737335127`) and every `-ModPath` folder into the mirror. Alternatively deploy a build straight into it with `dotnet build -p:ModsPath="%LOCALAPPDATA%\sts2-mp-test\game\mods\"`; run `-Prepare` first if the mirror does not exist yet.
+- **Mod consent.** Each copy (host and every client id) skips all mods until it has accepted the mod warning once. The script names the copies that need it: open Mods on their main menu, accept, close every test window, and run the script again.
+- **Result.** After launch the script waits for mod initialization and prints one row per copy (loaded mods, mods skipped for missing consent, `[ERROR]` count). Exit code 0 means all copies are clean, 1 means an earlier test is still running, 2 means a copy needs attention.
+
+Limits:
+
+- Steam lobbies, invites, Steam ids and any code that branches on `PlatformType.Steam` are not exercised; testing those still needs a real second player.
+- `fastmp`, `--force-steam` and `-wpos` are developer switches found in the decompiled code, not a supported API. After a game patch re-check `NMainMenu.CheckCommandLineArgs` and `NJoinFriendScreen.FastMpJoin`.
+- The script never inspects or closes the play game. Close the test windows yourself.
 
 ## 7. Version compatibility etiquette
 

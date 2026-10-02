@@ -68,7 +68,7 @@ Directory.Build.props, Sts2PathDiscovery.props, local.props.example
 project.godot, export_presets.cfg        headless export configuration
 BoilerplateMod/                          packed resources: images/, localization/, mod_image.png
 src/                                     C#: ModEntry, ModConfig, Resources/, Content/, Patches/
-scripts/                                 check-env, rename-mod, package-release, pck-extract, update-decompiled, launch-game, test-cycle
+scripts/                                 check-env, rename-mod, package-release, pck-extract, update-decompiled, launch-game, test-cycle, mp-test
 workshop/                                Steam Workshop listing (workshop.json; mod_id.txt after the first upload)
 docs/                                    the guide
 .github/workflows/validate.yml           hosted validation on push

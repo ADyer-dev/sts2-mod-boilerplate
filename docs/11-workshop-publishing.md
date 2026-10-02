@@ -197,7 +197,10 @@ How it works:
 - **Mirror.** The copies run from `%LOCALAPPDATA%\sts2-mp-test\game`, a hardlinked mirror of the install (no extra disk space) with its own `mods` folder. The Steam install and its `mods` folder are only read. The mirror is rebuilt after a game patch. If the Steam library is on a different volume than `%LOCALAPPDATA%`, hardlinks fail and the script copies the files instead (about 3 GB).
 - **Mods.** Without Steam the game ignores Workshop subscriptions, so the script copies BaseLib (`-WorkshopId`, default `3737335127`) and every `-ModPath` folder into the mirror. Alternatively deploy a build straight into it with `dotnet build -p:ModsPath="%LOCALAPPDATA%\sts2-mp-test\game\mods\"`; run `-Prepare` first if the mirror does not exist yet.
 - **Mod consent.** Each copy (host and every client id) skips all mods until it has accepted the mod warning once. The script names the copies that need it: open Mods on their main menu, accept, close every test window, and run the script again.
-- **Result.** After launch the script waits for mod initialization and prints one row per copy (loaded mods, mods skipped for missing consent, `[ERROR]` count). Exit code 0 means all copies are clean, 1 means an earlier test is still running, 2 means a copy needs attention.
+- **Result.** The script starts the clients only once the host is listening on UDP 33771, up to 90 s. Then it waits for mod initialization and prints one row per copy: loaded mods, mods skipped for missing consent, and the `[ERROR]` count. Exit codes:
+  - 0: all copies are clean.
+  - 1: an earlier test copy is still running, or another process holds port 33771.
+  - 2: the host never listened, or a copy needs attention.
 
 Limits:
 

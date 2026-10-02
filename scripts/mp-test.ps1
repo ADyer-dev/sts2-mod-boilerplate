@@ -83,6 +83,9 @@ if (-not (Test-Path (Join-Path $GameDir $exeName))) { throw "$exeName not found 
 $workshopRoot = Join-Path (Split-Path (Split-Path $GameDir)) "workshop\content\$appId"
 
 $mirror = Join-Path $SandboxDir 'game'
+# trailing separator so a sibling like game2\ never matches the mirror prefix
+$mirrorPrefix = $mirror.TrimEnd('\') + '\'
+$port = 33771
 $logDir = Join-Path $SandboxDir 'logs'
 $userData = Join-Path $env:APPDATA 'SlayTheSpire2\default'
 
@@ -90,7 +93,7 @@ $userData = Join-Path $env:APPDATA 'SlayTheSpire2\default'
 
 # only copies started from the mirror count; the play game (steam install) is never inspected or touched
 $running = @(Get-Process -Name 'SlayTheSpire2' -ErrorAction SilentlyContinue |
-    Where-Object { $_.Path -and $_.Path.StartsWith($mirror, [StringComparison]::OrdinalIgnoreCase) })
+    Where-Object { $_.Path -and $_.Path.StartsWith($mirrorPrefix, [StringComparison]::OrdinalIgnoreCase) })
 if ($running.Count -gt 0) {
     Write-Host "A local co-op test is already running (pid $($running.Id -join ',')). Close those windows first." -ForegroundColor Yellow
     exit 1
@@ -118,6 +121,9 @@ if ($current -ne $stamp) {
         Remove-Item -Recurse -Force $mirror
     }
     New-Item -ItemType Directory -Force $mirror | Out-Null
+    # mark the folder before linking anything: an interrupted build then mismatches the stamp and is rebuilt
+    # next run instead of tripping the no-marker refusal
+    Set-Content -NoNewline -Path $stampPath -Value 'building'
     $copied = 0
     Get-ChildItem -Recurse -File $GameDir | Where-Object {
         # the install's own mods folder stays out; the mirror gets its own
@@ -150,6 +156,11 @@ function Install-Mod([string]$source) {
         throw "$source has no manifest (*.json); pass the folder that holds <Id>.json"
     }
     $dest = Join-Path $modsDir (Split-Path -Leaf $source)
+    # a build deployed straight into the mirror is already in place; removing dest would delete the source
+    if ($source.TrimEnd('\') -ieq $dest.TrimEnd('\')) {
+        Write-Host "  mod: $(Split-Path -Leaf $source)  (already in the mirror)"
+        return
+    }
     if (Test-Path $dest) { Remove-Item -Recurse -Force $dest }
     Copy-Item -Recurse $source $dest
     Write-Host "  mod: $(Split-Path -Leaf $source)  <- $source"
@@ -163,6 +174,8 @@ foreach ($id in $WorkshopId) {
     Get-ChildItem -Directory $item | ForEach-Object { Install-Mod $_.FullName }
 }
 foreach ($p in $ModPath) { Install-Mod (Resolve-Path $p).Path }
+# everything in mods\ counts, including builds deployed there with -p:ModsPath
+$installedMods = @(Get-ChildItem -Directory $modsDir).Count
 
 if ($Prepare) {
     Write-Host "Prepared. Mirror: $mirror  Mods: $modsDir  Logs: $logDir"
@@ -186,6 +199,18 @@ for ($i = 1; $i -le $Clients; $i++) {
     $instances += @{ Name = "client$i"; Id = $i * 1000; Args = @('--fastmp', 'join', '--clientId', "$($i * 1000)") }
 }
 
+# udp owners of the fastmp port; empty when nothing listens
+function Get-PortOwners {
+    return @(Get-NetUDPEndpoint -LocalPort $port -ErrorAction SilentlyContinue | ForEach-Object { $_.OwningProcess })
+}
+
+# a second host could not bind, and clients would join whoever already holds the port
+$owners = Get-PortOwners
+if ($owners.Count -gt 0) {
+    Write-Host "UDP port $port is already in use (pid $($owners -join ',')). Close that host first." -ForegroundColor Yellow
+    exit 1
+}
+
 $firstRun = @()
 $slot = 0
 foreach ($inst in $instances) {
@@ -194,12 +219,22 @@ foreach ($inst in $instances) {
     $inst.Log = $log
     # the host needs no clientId: the null platform defaults to player id 1
     $argList = @('--force-steam', 'off') + $inst.Args + @('--log-file', "`"$log`"", '-wpos', "$($slot * $step)", '0')
-    Start-Process -FilePath $exe -WorkingDirectory $mirror -ArgumentList $argList | Out-Null
+    $proc = Start-Process -FilePath $exe -WorkingDirectory $mirror -ArgumentList $argList -PassThru
     Write-Host "Started $($inst.Name) (player id $($inst.Id)), log: $log"
     if (-not (Test-Path (Join-Path $userData "$($inst.Id)\settings.save"))) { $firstRun += $inst.Name }
     $slot++
-    # the host must be listening on 33771 before a client tries to join
-    if ($inst.Id -eq 1) { Start-Sleep -Seconds 8 }
+    if ($inst.Id -eq 1) {
+        # clients may only start once the host listens; load time varies with disk cache and machine speed
+        $listenDeadline = (Get-Date).AddSeconds(90)
+        while (-not ((Get-PortOwners) -contains $proc.Id)) {
+            if ($proc.HasExited -or (Get-Date) -gt $listenDeadline) {
+                Write-Host "Host never listened on UDP $port; clients not started. See $log" -ForegroundColor Red
+                exit 2
+            }
+            Start-Sleep -Milliseconds 500
+        }
+        Write-Host "Host listening on UDP $port."
+    }
 }
 
 if ($firstRun.Count -gt 0) {
@@ -228,7 +263,9 @@ foreach ($inst in $instances) {
     $skipped = @(Select-String -Path $inst.Log -Pattern 'user has not yet seen the mods warning')
     $errors = @(Select-String -Path $inst.Log -Pattern '\[ERROR\]')
     $color = 'Green'
-    if ($errors.Count -gt 0 -or $skipped.Count -gt 0 -or $loaded.Count -eq 0) { $color = 'Yellow'; $failed = $true }
+    # zero loaded mods is only a failure when this run installed some
+    $missing = ($installedMods -gt 0 -and $loaded.Count -eq 0)
+    if ($errors.Count -gt 0 -or $skipped.Count -gt 0 -or $missing) { $color = 'Yellow'; $failed = $true }
     Write-Host ("{0,-8} loaded: {1}  skipped (no consent): {2}  [ERROR] lines: {3}" -f $inst.Name, ($loaded -join ', '), $skipped.Count, $errors.Count) -ForegroundColor $color
 }
 if ($failed) { exit 2 }

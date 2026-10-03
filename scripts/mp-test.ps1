@@ -88,6 +88,7 @@ $mirrorPrefix = $mirror.TrimEnd('\') + '\'
 $port = 33771
 $logDir = Join-Path $SandboxDir 'logs'
 $userData = Join-Path $env:APPDATA 'SlayTheSpire2\default'
+. (Join-Path $PSScriptRoot 'lib\mute-settings.ps1')
 
 # --- refuse to stack on a running test ---------------------------------------------------------------------
 
@@ -219,6 +220,8 @@ foreach ($inst in $instances) {
     $inst.Log = $log
     # the host needs no clientId: the null platform defaults to player id 1
     $argList = @('--force-steam', 'off') + $inst.Args + @('--log-file', "`"$log`"", '-wpos', "$($slot * $step)", '0')
+    # test copies launch silent; a copy's very first run has no settings yet and uses the game default
+    Set-MasterVolumeMuted (Join-Path $userData "$($inst.Id)\settings.save") | Out-Null
     $proc = Start-Process -FilePath $exe -WorkingDirectory $mirror -ArgumentList $argList -PassThru
     Write-Host "Started $($inst.Name) (player id $($inst.Id)), log: $log"
     if (-not (Test-Path (Join-Path $userData "$($inst.Id)\settings.save"))) { $firstRun += $inst.Name }

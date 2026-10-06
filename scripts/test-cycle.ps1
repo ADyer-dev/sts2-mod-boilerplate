@@ -53,6 +53,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'lib\profile-select.ps1')
 $appId = 2868840
 $userData = Join-Path $env:APPDATA 'SlayTheSpire2'
 $logDir = Join-Path $userData 'logs'
@@ -187,17 +188,9 @@ if ($Profile) {
     if ($DryRun) { Add-Step 'select profile' 'DRY' "would set last_profile_id $current -> $Profile in $($profileFile.FullName)" }
     elseif ($current -eq "$Profile") { Add-Step 'select profile' 'OK' "already $Profile" }
     else {
-        Copy-Item $profileFile.FullName "$($profileFile.FullName).bak-$(Get-Date -Format yyyyMMddHHmmss)"
-        # the game's steam cloud sync (CloudSaveStore.SyncCloudToLocal) re-downloads profile.save whenever the local
-        # modified time (whole seconds) differs from the cloud copy's; after each sync it stamps the local file with the
-        # cloud time. a plain edit bumps the mtime and gets overwritten, so restore the original mtime after writing.
-        # this only holds when local and cloud were in sync; the post-launch profile check catches the other case.
-        $originalMtime = $profileFile.LastWriteTimeUtc
-        $json = Get-Content $profileFile.FullName -Raw -Encoding UTF8
-        $json = [regex]::Replace($json, '"last_profile_id":\s*\d+', "`"last_profile_id`": $Profile")
-        [IO.File]::WriteAllText($profileFile.FullName, $json, (New-Object Text.UTF8Encoding($false)))
-        [IO.File]::SetLastWriteTimeUtc($profileFile.FullName, $originalMtime)
-        Add-Step 'select profile' 'OK' "last_profile_id $current -> $Profile (mtime kept so the cloud sync sees no change)"
+        # keeps the file's mtime so the steam cloud sync does not restore the cloud copy (see Set-LastProfileId)
+        Set-LastProfileId -Path $profileFile.FullName -ProfileId $Profile | Out-Null
+        Add-Step 'select profile' 'OK' "last_profile_id $current -> $Profile (mtime kept)"
     }
 }
 
@@ -226,12 +219,11 @@ Add-Step 'log' 'OK' "$($log.Name) (rewritten $($log.LastWriteTime.ToString('HH:m
 
 # 5. wait for milestones; the log is read whole each poll because the game keeps it open
 $modLine = "Finished mod initialization for '$ModName' ($ModId)"
-$seenProfile = $null; $seenMod = $false; $seenMenu = $false; $errors = @()
+$seenMod = $false; $seenMenu = $false; $errors = @()
 while ((Get-Date) -lt $deadline -and -not $seenMenu) {
     Start-Sleep -Seconds 3
     $text = Get-Content $log.FullName -Raw -Encoding UTF8 -ErrorAction SilentlyContinue
     if (-not $text) { continue }
-    if (-not $seenProfile) { $m = [regex]::Match($text, 'Profile-scoped data path initialized: \S*profile(\d+)'); if ($m.Success) { $seenProfile = $m.Groups[1].Value } }
     if (-not $seenMod -and $text.Contains($modLine)) { $seenMod = $true }
     if ($text -match '\[Startup\] Time to main menu:') { $seenMenu = $true }
 }
@@ -259,17 +251,10 @@ if ($loadedDll -and $gamePath -and $loadedDll.StartsWith((Join-Path $gamePath 'm
 if ($disabledInSettings -and -not $seenMod) { Add-Step 'mod enabled' 'FAIL' 'every copy is switched off in the game''s Mods menu; enable the mod there (the game restarts) and rerun' }
 elseif ($disabledInSettings) { Add-Step 'mod enabled' 'OK' 'one copy is switched off in the Mods menu; the other loaded (see copy loaded)' }
 else { Add-Step 'mod enabled' 'OK' 'not switched off in the Mods menu' }
-# the profile is initialized right after the cloud sync and before the main menu, so once the menu is reached a
-# missing or different profile is a real failure, not a pending one. exit code 1 via the FAIL row below.
+# a missing or different profile after the main menu is a FAIL row, so the run exits 1 (see Get-ProfileCheck)
 if ($Profile) {
-    $cloudCopied = [regex]::Match($text, '(?m)^.*Copying \S*profile\.save from cloud to local.*$').Value.Trim()
-    if ($seenProfile -eq "$Profile") { Add-Step 'profile' 'OK' "profile$seenProfile initialized" }
-    elseif ($seenProfile) {
-        $why = if ($cloudCopied) { "steam cloud overwrote the edited profile.save: $cloudCopied. Local and cloud copies were out of sync; launch once and switch to profile $Profile in game so the game uploads it, then rerun" } else { 'the log shows no cloud copy of profile.save; read the log' }
-        Add-Step 'profile' 'FAIL' "wanted profile$Profile but the game initialized profile$seenProfile. $why"
-    }
-    elseif ($seenMenu) { Add-Step 'profile' 'FAIL' "wanted profile$Profile but the log has no 'Profile-scoped data path initialized' line" }
-    else { Add-Step 'profile' 'PENDING' 'main menu not reached, so the profile is unverified' }
+    $check = Get-ProfileCheck -LogText $text -ProfileId $Profile -MenuReached $seenMenu
+    Add-Step 'profile' $check.Status $check.Detail
 }
 Add-Step 'main menu' $(if ($seenMenu) { 'OK' } else { 'FAIL' }) $(if ($seenMenu) { 'reached' } else { "not reached within $TimeoutSec s (first launch after a mod change shows a consent dialog that must be clicked)" })
 Add-Step 'errors' $(if ($errors.Count) { 'FAIL' } else { 'OK' }) $(if ($errors.Count) { $errors -join "`n" } else { "no [ERROR] lines mention $ModId" })

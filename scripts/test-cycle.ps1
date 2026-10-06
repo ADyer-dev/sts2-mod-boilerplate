@@ -9,7 +9,9 @@
        installed from the Steam Workshop, the game loads whichever copy has the higher manifest version and, on a
        tie, the local one (ModManager.RemoveDisabledMods). A local build older than the published item is silently
        ignored, so the script refuses to launch in that case,
-    3. optionally selects a save profile by editing last_profile_id in the modded profile.save (backup kept),
+    3. optionally selects a save profile by editing last_profile_id in the modded profile.save (backup kept). The
+     edit keeps the file's modified time so the game's Steam cloud sync does not treat it as stale and restore the
+     cloud copy; the profile the game actually initialized is checked from the log and a mismatch fails the run,
     4. launches through Steam,
     5. watches the new log for three milestones: the profile being initialized, the mod's initialization line,
        and the main menu being reached, and reads which copy the game kept when both were present,
@@ -51,6 +53,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'lib\profile-select.ps1')
 $appId = 2868840
 $userData = Join-Path $env:APPDATA 'SlayTheSpire2'
 $logDir = Join-Path $userData 'logs'
@@ -185,11 +188,9 @@ if ($Profile) {
     if ($DryRun) { Add-Step 'select profile' 'DRY' "would set last_profile_id $current -> $Profile in $($profileFile.FullName)" }
     elseif ($current -eq "$Profile") { Add-Step 'select profile' 'OK' "already $Profile" }
     else {
-        Copy-Item $profileFile.FullName "$($profileFile.FullName).bak-$(Get-Date -Format yyyyMMddHHmmss)"
-        $json = Get-Content $profileFile.FullName -Raw -Encoding UTF8
-        $json = [regex]::Replace($json, '"last_profile_id":\s*\d+', "`"last_profile_id`": $Profile")
-        [IO.File]::WriteAllText($profileFile.FullName, $json, (New-Object Text.UTF8Encoding($false)))
-        Add-Step 'select profile' 'OK' "last_profile_id $current -> $Profile"
+        # keeps the file's mtime so the steam cloud sync does not restore the cloud copy (see Set-LastProfileId)
+        Set-LastProfileId -Path $profileFile.FullName -ProfileId $Profile | Out-Null
+        Add-Step 'select profile' 'OK' "last_profile_id $current -> $Profile (mtime kept)"
     }
 }
 
@@ -218,12 +219,11 @@ Add-Step 'log' 'OK' "$($log.Name) (rewritten $($log.LastWriteTime.ToString('HH:m
 
 # 5. wait for milestones; the log is read whole each poll because the game keeps it open
 $modLine = "Finished mod initialization for '$ModName' ($ModId)"
-$seenProfile = $null; $seenMod = $false; $seenMenu = $false; $errors = @()
+$seenMod = $false; $seenMenu = $false; $errors = @()
 while ((Get-Date) -lt $deadline -and -not $seenMenu) {
     Start-Sleep -Seconds 3
     $text = Get-Content $log.FullName -Raw -Encoding UTF8 -ErrorAction SilentlyContinue
     if (-not $text) { continue }
-    if (-not $seenProfile) { $m = [regex]::Match($text, 'Profile-scoped data path initialized: \S*profile(\d+)'); if ($m.Success) { $seenProfile = $m.Groups[1].Value } }
     if (-not $seenMod -and $text.Contains($modLine)) { $seenMod = $true }
     if ($text -match '\[Startup\] Time to main menu:') { $seenMenu = $true }
 }
@@ -251,7 +251,11 @@ if ($loadedDll -and $gamePath -and $loadedDll.StartsWith((Join-Path $gamePath 'm
 if ($disabledInSettings -and -not $seenMod) { Add-Step 'mod enabled' 'FAIL' 'every copy is switched off in the game''s Mods menu; enable the mod there (the game restarts) and rerun' }
 elseif ($disabledInSettings) { Add-Step 'mod enabled' 'OK' 'one copy is switched off in the Mods menu; the other loaded (see copy loaded)' }
 else { Add-Step 'mod enabled' 'OK' 'not switched off in the Mods menu' }
-if ($Profile) { Add-Step 'profile' $(if ($seenProfile -eq "$Profile") { 'OK' } elseif ($seenProfile) { 'FAIL' } else { 'PENDING' }) $(if ($seenProfile) { "profile$seenProfile initialized" } else { 'profile is initialized when the player picks one; not reached yet' }) }
+# a missing or different profile after the main menu is a FAIL row, so the run exits 1 (see Get-ProfileCheck)
+if ($Profile) {
+    $check = Get-ProfileCheck -LogText $text -ProfileId $Profile -MenuReached $seenMenu
+    Add-Step 'profile' $check.Status $check.Detail
+}
 Add-Step 'main menu' $(if ($seenMenu) { 'OK' } else { 'FAIL' }) $(if ($seenMenu) { 'reached' } else { "not reached within $TimeoutSec s (first launch after a mod change shows a consent dialog that must be clicked)" })
 Add-Step 'errors' $(if ($errors.Count) { 'FAIL' } else { 'OK' }) $(if ($errors.Count) { $errors -join "`n" } else { "no [ERROR] lines mention $ModId" })
 

@@ -47,10 +47,16 @@
 .PARAMETER VerifySeconds
   Seconds to wait for every copy to log mod initialization before reporting. 0 skips the check.
 
+.PARAMETER Park
+  Place every window past the right edge of all monitors at 1920x1080, one column per copy, and lift the
+  30 fps background cap. Parked windows keep drawing (unlike minimized ones), so unattended screenshots work.
+  Bring them on-screen with scripts/mp-windows.ps1 -Show (no focus change) and back with -Park.
+
 .EXAMPLE
   pwsh scripts/mp-test.ps1
   pwsh scripts/mp-test.ps1 -Clients 2 -ModPath C:\src\MyMod\dist\MyMod
   pwsh scripts/mp-test.ps1 -Prepare
+  powershell -File scripts/mp-test.ps1 -Clients 3 -Park   # unattended: windows off-screen, still drawing
   dotnet build -p:ModsPath="$env:LOCALAPPDATA\sts2-mp-test\game\mods\"   # deploy a build into the mirror, not the live mods folder
 #>
 [CmdletBinding()]
@@ -62,7 +68,8 @@ param(
     [string]$GameDir = '',
     [string]$SandboxDir = (Join-Path $env:LOCALAPPDATA 'sts2-mp-test'),
     [switch]$Prepare,
-    [int]$VerifySeconds = 90
+    [int]$VerifySeconds = 90,
+    [switch]$Park
 )
 
 $ErrorActionPreference = 'Stop'
@@ -89,6 +96,7 @@ $port = 33771
 $logDir = Join-Path $SandboxDir 'logs'
 $userData = Join-Path $env:APPDATA 'SlayTheSpire2\default'
 . (Join-Path $PSScriptRoot 'lib\mute-settings.ps1')
+. (Join-Path $PSScriptRoot 'lib\park-windows.ps1')
 
 # --- refuse to stack on a running test ---------------------------------------------------------------------
 
@@ -219,12 +227,20 @@ foreach ($inst in $instances) {
     if (Test-Path $log) { Remove-Item -Force $log }
     $inst.Log = $log
     # the host needs no clientId: the null platform defaults to player id 1
-    $argList = @('--force-steam', 'off') + $inst.Args + @('--log-file', "`"$log`"", '-wpos', "$($slot * $step)", '0')
+    $settings = Join-Path $userData "$($inst.Id)\settings.save"
+    $x = $slot * $step
+    if ($Park) {
+        # off every monitor, never minimized: godot keeps drawing, so screenshots stay real
+        $x = Get-ParkX ([System.Windows.Forms.SystemInformation]::VirtualScreen) $slot $ParkedWindowSize.Width
+        Set-ParkedWindowSize $settings | Out-Null
+        Set-BackgroundFpsUnlimited $settings | Out-Null
+    }
+    $argList = @('--force-steam', 'off') + $inst.Args + @('--log-file', "`"$log`"", '-wpos', "$x", '0')
     # test copies launch silent; a copy's very first run has no settings yet and uses the game default
-    Set-MasterVolumeMuted (Join-Path $userData "$($inst.Id)\settings.save") | Out-Null
+    Set-MasterVolumeMuted $settings | Out-Null
     $proc = Start-Process -FilePath $exe -WorkingDirectory $mirror -ArgumentList $argList -PassThru
     Write-Host "Started $($inst.Name) (player id $($inst.Id)), log: $log"
-    if (-not (Test-Path (Join-Path $userData "$($inst.Id)\settings.save"))) { $firstRun += $inst.Name }
+    if (-not (Test-Path $settings)) { $firstRun += $inst.Name }
     $slot++
     if ($inst.Id -eq 1) {
         # clients may only start once the host listens; load time varies with disk cache and machine speed
@@ -244,6 +260,7 @@ if ($firstRun.Count -gt 0) {
     Write-Host ''
     Write-Host "First run for: $($firstRun -join ', '). The game loads no mods until each copy accepts the mod warning:" -ForegroundColor Yellow
     Write-Host '  open Mods on its main menu, accept, close all copies, and run this script again. Once per copy.' -ForegroundColor Yellow
+    if ($Park) { Write-Host '  The windows are parked off-screen: run scripts/mp-windows.ps1 -Show to reach them.' -ForegroundColor Yellow }
 }
 
 # --- verify ------------------------------------------------------------------------------------------------

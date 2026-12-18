@@ -1,6 +1,6 @@
 # 6. API cheat sheet
 
-Names verified by decompiling **Slay the Spire 2 v0.111.0** (`sts2.dll`) and **BaseLib 3.4.5** on 2026-09-09. Signatures can change with any update; when in doubt, decompile ([how](07-debugging.md#reading-the-games-code)).
+Names verified by decompiling **Slay the Spire 2 v0.115.0** (`sts2.dll`) and **BaseLib 3.4.10** on 2026-12-18. Signatures can change with any update; when in doubt, decompile ([how](07-debugging.md#reading-the-games-code)).
 
 ## Namespaces you will import
 
@@ -199,7 +199,7 @@ Custom pools for a character: BaseLib `CustomCardPoolModel`, `CustomRelicPoolMod
 
 ## Hooks
 
-Every hook below is a `public virtual` member of `AbstractModel`, so any card, relic, power, potion, event or singleton can override it. Notification hooks return `Task` (return `Task.CompletedTask` when synchronous), veto hooks return `bool`, modifier hooks return the adjusted value, `TryModify*` hooks return `true` and set an `out` value. `Early`/`Late` variants order multiple listeners. 182 hooks in v0.111.0.
+Every hook below is a `public virtual` member of `AbstractModel`, so any card, relic, power, potion, event or singleton can override it. Notification hooks return `Task` (return `Task.CompletedTask` when synchronous), veto hooks return `bool`, modifier hooks return the adjusted value, `TryModify*` hooks return `true` and set an `out` value. `Early`/`Late` variants order multiple listeners.
 
 ### Combat lifecycle
 

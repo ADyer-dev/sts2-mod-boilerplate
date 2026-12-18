@@ -1,6 +1,6 @@
 # 1. Prerequisites
 
-Everything below was verified on **2026-09-09** against **Slay the Spire 2 v0.111.0** (Steam, Early Access). The game updates often and updates can break mods; see [Troubleshooting](09-troubleshooting.md#the-game-updated-and-my-mod-broke) when it does.
+Everything below was verified on **2026-12-18** against **Slay the Spire 2 v0.115.0** (Steam, Early Access). The game updates often and updates can break mods; see [Troubleshooting](09-troubleshooting.md#the-game-updated-and-my-mod-broke) when it does.
 
 ## At a glance
 
@@ -8,7 +8,7 @@ Everything below was verified on **2026-09-09** against **Slay the Spire 2 v0.11
 |---|---|---|---|
 | Slay the Spire 2 | v0.111.0 or newer | everything; the build compiles against the game's own DLLs | Steam |
 | .NET SDK | 9.x (9.0.318 tested) | `dotnet build` / `dotnet publish` | see below |
-| BaseLib | 3.4.5 or newer | runtime dependency of this mod | Steam Workshop item `3737335127` |
+| BaseLib | 3.4.10 or newer | runtime dependency of this mod | Steam Workshop item `3737335127` |
 | MegaDot | 4.5.1-m.14 | `dotnet publish` only (exports the `.pck`) | [megadot.megacrit.com](https://megadot.megacrit.com/) |
 | A C# IDE | any | editing | Rider, Visual Studio 2022, or VS Code + C# Dev Kit |
 | Git | any | cloning, versioning | your package manager |

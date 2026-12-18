@@ -80,7 +80,7 @@ To keep a permanent, diffable copy that follows game patches and Steam branches,
 pwsh scripts/update-decompiled.ps1
 ```
 
-It decompiles the installed game and BaseLib into `../decompiled/<branch>/` as a local-only git repository with one commit and tag per version (`main-v0.111.0`, `beta-v0.112.0`, ...). After an update, `git -C ../decompiled diff main-v0.111.0 main-v0.112.0 --stat` lists exactly which game files changed. The repository has no remote; never push it.
+It decompiles the installed game and BaseLib into `../decompiled/<branch>/` as a local-only git repository with one commit and tag per version (`main-v0.115.0`, `beta-v0.112.0`, ...). After an update, `git -C ../decompiled diff main-v0.115.0 main-v0.116.0 --stat` lists exactly which game files changed. The repository has no remote; never push it.
 
 Most productive starting points:
 

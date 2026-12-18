@@ -48,11 +48,11 @@ Everything this boilerplate was built from, and where to go for what it does not
 
 | Component | Version | Date checked |
 |---|---|---|
-| Slay the Spire 2 | v0.111.0, commit `41cef1ea` | 2026-09-09 |
+| Slay the Spire 2 | v0.115.0 | 2026-12-18 |
 | Bundled .NET runtime | 9.0.7 (`net9.0`) | 2026-09-09 |
 | Godot / MegaDot | 4.5.1 (MegaDot 4.5.1-m.14) | 2026-09-09 |
 | .NET SDK | 9.0.318 | 2026-09-09 |
-| BaseLib | 3.4.5 (NuGet and Workshop) | 2026-09-09 |
+| BaseLib | 3.4.10 (NuGet and Workshop) | 2026-12-18 |
 | Alchyr.Sts2.ModAnalyzers | 0.1.9 | 2026-09-09 |
 | Alchyr.Sts2.Templates | 2.5.2 | 2026-09-09 |
 | ilspycmd | 9.1.0.7988 | 2026-09-09 |

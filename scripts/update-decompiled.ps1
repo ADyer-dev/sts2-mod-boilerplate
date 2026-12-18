@@ -12,7 +12,8 @@
   and its README says so; never push it anywhere.
 
 .PARAMETER OutputRoot
-  Folder for the reference repository. Default: <this repo>/../decompiled.
+  Folder for the reference repository. Default: <this repo>/../decompiled (resolved after param(), because
+  $PSScriptRoot is empty inside param defaults under windows powershell 5.1 with -File).
 
 .PARAMETER GamePath
   Game root override. Default: auto-detected like the build does. A folder outside a Steam library (a second branch
@@ -31,13 +32,24 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$OutputRoot = (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'decompiled'),
+    [string]$OutputRoot,
     [string]$GamePath,
     [string]$BaseLibDll,
     [switch]$Force
 )
 
 $ErrorActionPreference = 'Stop'
+
+if (-not $OutputRoot) { $OutputRoot = Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'decompiled' }
+
+function Invoke-Ilspy {
+    # ilspycmd targets .net 8; roll forward so a machine with only newer runtimes can run it. env var restored afterwards
+    $previous = $env:DOTNET_ROLL_FORWARD
+    $env:DOTNET_ROLL_FORWARD = 'Major'
+    try { & ilspycmd @args | Out-Null } finally {
+        if ($null -eq $previous) { Remove-Item Env:\DOTNET_ROLL_FORWARD -ErrorAction SilentlyContinue } else { $env:DOTNET_ROLL_FORWARD = $previous }
+    }
+}
 
 function Invoke-Git {
     # git writes progress and warnings to stderr; windows powershell 5.1 would treat that as an error under 'Stop'
@@ -120,7 +132,7 @@ $baseLibOut = Join-Path $branchDir 'baselib'
 Write-Host "Decompiling sts2.dll $version ($branch) -> $sts2Out"
 if (Test-Path $sts2Out) { Remove-Item $sts2Out -Recurse -Force }
 New-Item -ItemType Directory -Force $sts2Out | Out-Null
-& ilspycmd --disable-updatecheck -p -o $sts2Out $sts2Dll | Out-Null
+Invoke-Ilspy --disable-updatecheck -p -o $sts2Out $sts2Dll
 if ($LASTEXITCODE -ne 0) { throw "ilspycmd failed on sts2.dll (exit $LASTEXITCODE)" }
 Copy-Item (Join-Path $GamePath 'release_info.json') (Join-Path $branchDir 'release_info.json')
 Copy-Item (Join-Path $dataDir 'sts2.runtimeconfig.json') (Join-Path $branchDir 'sts2.runtimeconfig.json')
@@ -131,7 +143,7 @@ if ($baseLibDll) {
     Write-Host "Decompiling BaseLib $baseLibVersion -> $baseLibOut"
     if (Test-Path $baseLibOut) { Remove-Item $baseLibOut -Recurse -Force }
     New-Item -ItemType Directory -Force $baseLibOut | Out-Null
-    & ilspycmd --disable-updatecheck -p -o $baseLibOut $baseLibDll | Out-Null
+    Invoke-Ilspy --disable-updatecheck -p -o $baseLibOut $baseLibDll
     if ($LASTEXITCODE -ne 0) { throw "ilspycmd failed on BaseLib.dll (exit $LASTEXITCODE)" }
 }
 

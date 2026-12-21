@@ -2,7 +2,7 @@
 
 A complete, building, loadable starting point for **Slay the Spire 2** mods, with a guide that explains every moving part. Clone it, rename it, run two commands, and your mod is in the game.
 
-Verified on **Slay the Spire 2 v0.111.0** with **.NET SDK 9** and **MegaDot 4.5.1-m.14**: BaseLib 3.4.5 on 2026-09-09, BaseLib 3.4.7 on 2026-09-14. The manifest asks for BaseLib 3.4.5 or newer.
+Verified on **Slay the Spire 2 v0.115.0** with **.NET SDK 9** and **MegaDot 4.5.1-m.14**: BaseLib 3.4.10 on 2026-12-18. The manifest asks for BaseLib 3.4.10 or newer.
 
 ## What you get
 

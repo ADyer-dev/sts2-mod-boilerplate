@@ -86,6 +86,6 @@ Manual install for players without the Workshop: give them the zip from `scripts
 
 ## Version pinning
 
-`Godot.NET.Sdk/4.5.1` in the `.csproj` `Sdk` attribute must match the game's Godot (4.5.1). `Alchyr.Sts2.BaseLib` is pinned to `3.4.5`; bump it deliberately, rebuild, and the manifest follows. After a game update re-run `dotnet build`: the compiler tells you immediately if a signature you rely on changed.
+`Godot.NET.Sdk/4.5.1` in the `.csproj` `Sdk` attribute must match the game's Godot (4.5.1). `Alchyr.Sts2.BaseLib` is pinned to `3.4.10`; bump it deliberately, rebuild, and the manifest follows. After a game update re-run `dotnet build`: the compiler tells you immediately if a signature you rely on changed.
 
 Next: [Extending the mod](05-extending.md)

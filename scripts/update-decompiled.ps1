@@ -12,7 +12,8 @@
   and its README says so; never push it anywhere.
 
 .PARAMETER OutputRoot
-  Folder for the reference repository. Default: <this repo>/../decompiled.
+  Folder for the reference repository. Default: <this repo>/../decompiled (resolved after param(), because
+  $PSScriptRoot is empty inside param defaults under windows powershell 5.1 with -File).
 
 .PARAMETER GamePath
   Game root override. Default: auto-detected like the build does. A folder outside a Steam library (a second branch
@@ -31,13 +32,25 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$OutputRoot = (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'decompiled'),
+    [string]$OutputRoot,
     [string]$GamePath,
     [string]$BaseLibDll,
     [switch]$Force
 )
 
 $ErrorActionPreference = 'Stop'
+
+. (Join-Path $PSScriptRoot 'lib\steam-branch.ps1')
+if (-not $OutputRoot) { $OutputRoot = Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'decompiled' }
+
+function Invoke-Ilspy {
+    # ilspycmd targets .net 8; roll forward so a machine with only newer runtimes can run it. env var restored afterwards
+    $previous = $env:DOTNET_ROLL_FORWARD
+    $env:DOTNET_ROLL_FORWARD = 'Major'
+    try { & ilspycmd @args | Out-Null } finally {
+        if ($null -eq $previous) { Remove-Item Env:\DOTNET_ROLL_FORWARD -ErrorAction SilentlyContinue } else { $env:DOTNET_ROLL_FORWARD = $previous }
+    }
+}
 
 function Invoke-Git {
     # git writes progress and warnings to stderr; windows powershell 5.1 would treat that as an error under 'Stop'
@@ -72,14 +85,13 @@ if (-not $GamePath) { throw 'Slay the Spire 2 not found; pass -GamePath.' }
 
 $info = Get-Content (Join-Path $GamePath 'release_info.json') -Raw | ConvertFrom-Json
 $version = $info.version
-# steam's default branch reports its own version tag as the branch name; anything else is a beta branch
-$branch = if ($info.branch -eq $version -or -not $info.branch) { 'main' } else { ($info.branch -replace '[^A-Za-z0-9_.-]', '_') }
+$branch = Get-ReferenceBranch $GamePath $info
 $dataDir = Join-Path $GamePath 'data_sts2_windows_x86_64'
 $sts2Dll = Join-Path $dataDir 'sts2.dll'
 if (-not (Test-Path $sts2Dll)) { throw "sts2.dll not found in $dataDir" }
 
 # baselib comes from the workshop item beside whichever steam library holds the game. a -GamePath outside any
-# library (a branch fetched by steamcmd into its own folder) has no workshop beside it, so the auto-detected steam
+# library (a branch fetched into its own folder) has no workshop beside it, so the auto-detected steam
 # install's library is searched as well; the workshop copy is branch-independent
 $candidates = @()
 if ($BaseLibDll) { $candidates += $BaseLibDll }
@@ -120,7 +132,7 @@ $baseLibOut = Join-Path $branchDir 'baselib'
 Write-Host "Decompiling sts2.dll $version ($branch) -> $sts2Out"
 if (Test-Path $sts2Out) { Remove-Item $sts2Out -Recurse -Force }
 New-Item -ItemType Directory -Force $sts2Out | Out-Null
-& ilspycmd --disable-updatecheck -p -o $sts2Out $sts2Dll | Out-Null
+Invoke-Ilspy --disable-updatecheck -p -o $sts2Out $sts2Dll
 if ($LASTEXITCODE -ne 0) { throw "ilspycmd failed on sts2.dll (exit $LASTEXITCODE)" }
 Copy-Item (Join-Path $GamePath 'release_info.json') (Join-Path $branchDir 'release_info.json')
 Copy-Item (Join-Path $dataDir 'sts2.runtimeconfig.json') (Join-Path $branchDir 'sts2.runtimeconfig.json')
@@ -131,7 +143,7 @@ if ($baseLibDll) {
     Write-Host "Decompiling BaseLib $baseLibVersion -> $baseLibOut"
     if (Test-Path $baseLibOut) { Remove-Item $baseLibOut -Recurse -Force }
     New-Item -ItemType Directory -Force $baseLibOut | Out-Null
-    & ilspycmd --disable-updatecheck -p -o $baseLibOut $baseLibDll | Out-Null
+    Invoke-Ilspy --disable-updatecheck -p -o $baseLibOut $baseLibDll
     if ($LASTEXITCODE -ne 0) { throw "ilspycmd failed on BaseLib.dll (exit $LASTEXITCODE)" }
 }
 

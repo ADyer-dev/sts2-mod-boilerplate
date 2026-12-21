@@ -86,7 +86,7 @@ The prefix keeps two mods that both add a `Strike` from colliding. Vanilla model
   "min_game_version": "0.111.0",
   "has_pck": true,
   "has_dll": true,
-  "dependencies": [ { "id": "BaseLib", "min_version": "3.4.5" } ],
+  "dependencies": [ { "id": "BaseLib", "min_version": "3.4.10" } ],
   "affects_gameplay": true
 }
 ```

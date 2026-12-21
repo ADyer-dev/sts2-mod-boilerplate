@@ -53,7 +53,7 @@
   <ItemGroup>
     <!-- baselib: community framework providing Custom*Model base classes, [Pool] registration and the config ui.
          compile-time only; players get the runtime copy from the steam workshop (declared in the manifest). -->
-    <PackageReference Include="Alchyr.Sts2.BaseLib" Version="3.4.5" PrivateAssets="All" />
+    <PackageReference Include="Alchyr.Sts2.BaseLib" Version="3.4.10" PrivateAssets="All" />
     <!-- roslyn analyzers: STS001 missing localization key (error), STS003/STS004 model conventions (warnings) -->
     <PackageReference Include="Alchyr.Sts2.ModAnalyzers" Version="0.1.9" />
     <AdditionalFiles Include="$(ModId)/localization/**/*.json" />

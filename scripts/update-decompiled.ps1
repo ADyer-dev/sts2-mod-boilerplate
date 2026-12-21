@@ -40,6 +40,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+. (Join-Path $PSScriptRoot 'lib\steam-branch.ps1')
 if (-not $OutputRoot) { $OutputRoot = Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'decompiled' }
 
 function Invoke-Ilspy {
@@ -84,14 +85,13 @@ if (-not $GamePath) { throw 'Slay the Spire 2 not found; pass -GamePath.' }
 
 $info = Get-Content (Join-Path $GamePath 'release_info.json') -Raw | ConvertFrom-Json
 $version = $info.version
-# steam's default branch reports its own version tag as the branch name; anything else is a beta branch
-$branch = if ($info.branch -eq $version -or -not $info.branch) { 'main' } else { ($info.branch -replace '[^A-Za-z0-9_.-]', '_') }
+$branch = Get-ReferenceBranch $GamePath $info
 $dataDir = Join-Path $GamePath 'data_sts2_windows_x86_64'
 $sts2Dll = Join-Path $dataDir 'sts2.dll'
 if (-not (Test-Path $sts2Dll)) { throw "sts2.dll not found in $dataDir" }
 
 # baselib comes from the workshop item beside whichever steam library holds the game. a -GamePath outside any
-# library (a branch fetched by steamcmd into its own folder) has no workshop beside it, so the auto-detected steam
+# library (a branch fetched into its own folder) has no workshop beside it, so the auto-detected steam
 # install's library is searched as well; the workshop copy is branch-independent
 $candidates = @()
 if ($BaseLibDll) { $candidates += $BaseLibDll }

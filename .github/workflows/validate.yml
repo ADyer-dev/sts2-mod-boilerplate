@@ -6,6 +6,10 @@ on:
   push:
   pull_request:
 
+# the job only reads the checkout
+permissions:
+  contents: read
+
 jobs:
   validate:
     runs-on: ubuntu-latest
